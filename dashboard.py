@@ -35,52 +35,259 @@ EMOJI_RE = re.compile(
 CUSTOM_EMOJI_RE = re.compile(r"<a?:\w{2,32}:\d{15,25}>")
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
 
-# ====================== التصميم ======================
+# ====================== الصفحة الأولى ======================
+LANDING = r'''<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080808">
+<title>OITSHR | Royal Experience</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red:#a30d26;
+  --gold:#c8a45d;
+  --black:#080808;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'Cairo',sans-serif;
+  background:var(--black);
+  color:#fff;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+body:before{
+  content:"";
+  position:fixed;inset:0;z-index:-2;
+  background:
+  radial-gradient(ellipse at 50% 35%,#5d071a55,transparent 48%),
+  radial-gradient(ellipse at 10% 90%,#8b102322,transparent 40%),
+  linear-gradient(145deg,#090909,#10090b 55%,#050505);
+}
+body:after{
+  content:"";position:fixed;inset:0;z-index:-1;
+  opacity:.12;pointer-events:none;
+  background-image:linear-gradient(#ffffff12 1px,transparent 1px),
+  linear-gradient(90deg,#ffffff12 1px,transparent 1px);
+  background-size:55px 55px;
+}
+header{
+  width:min(1150px,92%);
+  margin:25px auto;
+  padding:15px 22px;
+  border:1px solid #c8a45d38;
+  border-radius:16px;
+  background:#ffffff08;
+  backdrop-filter:blur(18px);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.logo{
+  font-size:25px;font-weight:900;letter-spacing:4px;
+  color:var(--gold);
+  text-shadow:0 0 22px #c8a45d55;
+}
+.status{
+  color:#b8a98e;font-size:12px;
+  display:flex;align-items:center;gap:9px;
+}
+.dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#c8a45d;box-shadow:0 0 12px #c8a45d;
+}
+.hero{
+  width:min(1000px,92%);
+  margin:85px auto 70px;
+  text-align:center;
+  animation:appear 1.1s ease both;
+}
+.emblem{
+  width:100px;height:100px;margin:0 auto 27px;
+  border:1px solid #c8a45d99;
+  transform:rotate(45deg);
+  display:grid;place-items:center;
+  box-shadow:0 0 45px #9b102633,inset 0 0 25px #c8a45d15;
+  background:linear-gradient(135deg,#310712,#0b0809);
+}
+.emblem span{
+  transform:rotate(-45deg);
+  color:var(--gold);font-size:39px;font-weight:900;
+}
+.overline{
+  color:var(--gold);font-size:12px;
+  letter-spacing:5px;font-weight:700;
+  margin-bottom:15px;
+}
+h1{
+  font-size:clamp(48px,10vw,100px);
+  font-weight:900;letter-spacing:8px;
+  line-height:1.25;
+  background:linear-gradient(110deg,#fff2cf,#c8a45d 42%,#fff0c4 65%,#9d6b30);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 8px 30px #c8a45d22);
+}
+.line{
+  width:130px;height:1px;margin:24px auto;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent);
+}
+.description{
+  color:#bcb4b2;font-size:15px;line-height:2.2;
+  max-width:600px;margin:0 auto;
+}
+.login{
+  display:inline-flex;align-items:center;justify-content:center;
+  gap:12px;margin-top:35px;padding:15px 35px;
+  border:1px solid #d9b66f;
+  border-radius:9px;
+  background:linear-gradient(110deg,#7c0b20,#3b0711);
+  color:#fff;text-decoration:none;font-weight:800;
+  font-family:inherit;font-size:14px;
+  box-shadow:0 0 30px #9b102633,inset 0 1px #ffffff25;
+  transition:.3s;
+}
+.login:hover{
+  transform:translateY(-4px);
+  box-shadow:0 10px 40px #b0183b55;
+  background:linear-gradient(110deg,#a20e2b,#570817);
+}
+.login svg{width:21px;height:21px;fill:white}
+.note{margin-top:14px;color:#716a66;font-size:11px}
+.features{
+  width:min(950px,92%);margin:0 auto 75px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:16px;
+}
+.feature{
+  padding:27px 18px;text-align:center;
+  border:1px solid #c8a45d28;
+  background:linear-gradient(145deg,#ffffff0b,#ffffff03);
+  border-radius:14px;backdrop-filter:blur(12px);
+  transition:.3s;
+}
+.feature:hover{
+  border-color:#c8a45d88;
+  transform:translateY(-5px);
+  background:#8c102018;
+}
+.feature .symbol{font-size:25px;color:var(--gold);margin-bottom:12px}
+.feature h3{font-size:15px;margin-bottom:8px;color:#eee0c3}
+.feature p{font-size:12px;color:#938b87;line-height:2}
+footer{
+  border-top:1px solid #ffffff12;
+  padding:22px;text-align:center;
+  color:#69615d;font-size:11px;letter-spacing:1px;
+}
+footer span{color:var(--gold)}
+@keyframes appear{
+  from{opacity:0;transform:translateY(25px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:650px){
+  .hero{margin:70px auto 55px}
+  .features{grid-template-columns:1fr;max-width:390px}
+  header{margin-top:14px}
+  .status{font-size:10px}
+  h1{letter-spacing:4px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">OITSHR</div>
+  <div class="status"><span class="dot"></span> عالم OITSHR الرسمي</div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="emblem"><span>O</span></div>
+    <div class="overline">THE ROYAL EXPERIENCE</div>
+    <h1>OITSHR</h1>
+    <div class="line"></div>
+    <p class="description">
+      السلام عليكم في بوتي المتواضع، فيه تقريباً كل الأوامر الحلوة،
+      وبس إن شاء الله يفيدكم.
+      <br>
+      عالم مختلف، تجربة استثنائية، وفخامة تليق بك.
+    </p>
+
+    <a class="login" href="/login">
+      <svg viewBox="0 0 24 24"><path d="M19.7 5.3a19.8 19.8 0 0 0-4.9-1.5l-.6 1.2a18 18 0 0 0-5.4 0l-.6-1.2a19.8 19.8 0 0 0-4.9 1.5C.2 9.1-.6 12.8-.2 16.4a20 20 0 0 0 6 3l1.3-2.1-2-1a13 13 0 0 0 .5-.4 14 14 0 0 0 12.8 0l.5.4-2 1 1.3 2.1a20 20 0 0 0 6-3c.5-4.2-.8-7.8-4.5-11.1ZM8.5 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+      تسجيل الدخول عبر Discord
+    </a>
+    <p class="note">بوابتك إلى تجربة OITSHR</p>
+  </section>
+
+  <section class="features">
+    <div class="feature">
+      <div class="symbol">♛</div>
+      <h3>الأوامر</h3>
+      <p>مجموعة من الأوامر المميزة لتجربة أفضل.</p>
+    </div>
+    <div class="feature">
+      <div class="symbol">✧</div>
+      <h3>الحماية</h3>
+      <p>تجربة منظمة واهتمام بسلامة مجتمعك.</p>
+    </div>
+    <div class="feature">
+      <div class="symbol">◇</div>
+      <h3>التفاعل</h3>
+      <p>أدوات تفاعلية تضيف لمجتمعك طابعاً مختلفاً.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>OITSHR</span> — THE ROYAL EXPERIENCE
+  <br>ALL RIGHTS RESERVED © 2026
+</footer>
+
+</body>
+</html>
+'''
+
+# ====================== تصميم باقي الصفحات (أسود + ذهبي + أحمر ملكي) ======================
 CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#8a0303;color:#fff4f4;min-height:100vh}
-body.landing{background:#3d0307}
+body{margin:0;font-family:'Cairo',system-ui,sans-serif;color:#f3ead7;min-height:100vh;
+background:radial-gradient(ellipse at 50% 0,#5d071a66,transparent 50%),radial-gradient(ellipse at 10% 100%,#8b102333,transparent 45%),#080808;background-attachment:fixed}
 a{color:inherit;text-decoration:none}
-h1{font-size:22px;margin:0}
-h3{margin:0 0 8px;font-size:17px}
+h1{font-size:22px;margin:0;color:#e8cf9a}
+h3{margin:0 0 8px;font-size:17px;color:#e8cf9a}
 .wrap{max-width:720px;margin:0 auto;padding:18px 16px 70px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-.muted{color:#f1b9b9;font-size:13px}
-.strip{background:#ff9393;color:#3d0307;padding:20px 16px;text-align:center;font-weight:800;font-size:20px;line-height:1.7;box-shadow:0 8px 28px rgba(0,0,0,.4)}
-.strip small{display:block;font-weight:600;font-size:14px;opacity:.85}
+.muted{color:#b8a98e;font-size:13px}
 .center{display:flex;justify-content:center;padding:56px 18px}
-.hero{text-align:center;max-width:420px;line-height:1.9}
-.logo{font-size:68px}
-.btn{display:inline-block;background:#ff9393;color:#3d0307;border:0;border-radius:14px;padding:13px 22px;font:inherit;font-weight:800;cursor:pointer;text-align:center}
-.btn.big{padding:16px 30px;font-size:18px;margin-top:10px;box-shadow:0 10px 30px rgba(255,120,120,.25)}
-.btn.alt{background:rgba(255,255,255,.14);color:#fff}
+.btn{display:inline-block;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#fff;border:1px solid #d9b66f;border-radius:12px;padding:13px 22px;font:inherit;font-weight:800;cursor:pointer;text-align:center;box-shadow:0 0 24px #9b102633}
+.btn.alt{background:#ffffff0a;color:#e8cf9a;border:1px solid #c8a45d55;box-shadow:none}
 .btn.sm{padding:9px 15px;font-size:14px}
-.btn.out{background:#2a0000;color:#ffb3b3;width:100%;padding:15px}
+.btn.out{background:#1a0508;color:#e8cf9a;border:1px solid #c8a45d55;width:100%;padding:15px;box-shadow:none}
 .btn.wide{width:100%}
-.top{position:sticky;top:0;z-index:50;height:64px;background:#650202;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.12)}
-.hb{width:46px;height:46px;border:0;border-radius:13px;background:rgba(255,255,255,.1);display:flex;flex-direction:column;gap:5px;align-items:center;justify-content:center;cursor:pointer}
-.hb i{display:block;width:22px;height:3px;background:#fff;border-radius:3px}
-.chip{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:30px;padding:5px 6px 5px 16px;max-width:60vw}
-.chip img{width:38px;height:38px;border-radius:50%;object-fit:cover}
+.top{position:sticky;top:0;z-index:50;height:64px;background:#0c0708ee;backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #c8a45d38}
+.hb{width:46px;height:46px;border:1px solid #c8a45d44;border-radius:13px;background:#ffffff0a;display:flex;flex-direction:column;gap:5px;align-items:center;justify-content:center;cursor:pointer}
+.hb i{display:block;width:22px;height:3px;background:#c8a45d;border-radius:3px}
+.chip{display:flex;align-items:center;gap:10px;background:#ffffff0a;border:1px solid #c8a45d44;border-radius:30px;padding:5px 6px 5px 16px;max-width:60vw}
+.chip img{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #c8a45d}
 .chip span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu{position:fixed;top:70px;right:12px;width:min(310px,92vw);background:#4d0101;border:1px solid rgba(255,255,255,.18);border-radius:18px;overflow:hidden;z-index:60;box-shadow:0 20px 50px rgba(0,0,0,.55);display:none}
+.menu{position:fixed;top:70px;right:12px;width:min(310px,92vw);background:#0f0809;border:1px solid #c8a45d55;border-radius:18px;overflow:hidden;z-index:60;box-shadow:0 20px 50px #000a;display:none}
 .menu.open{display:block}
-.menu h3{margin:0;padding:16px 18px;background:#ff9393;color:#3d0307;font-size:20px}
-.menu a{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-top:1px solid rgba(255,255,255,.08);font-size:17px}
-.menu a:active{background:rgba(255,255,255,.08)}
-.tag{font-size:11px;background:rgba(255,255,255,.18);padding:3px 10px;border-radius:20px;font-weight:800}
-.card{background:#6e0202;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;margin-bottom:14px}
+.menu h3{margin:0;padding:16px 18px;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#e8cf9a;font-size:20px;border-bottom:1px solid #c8a45d55}
+.menu a{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-top:1px solid #c8a45d1f;font-size:17px}
+.menu a:active{background:#a30d2633}
+.tag{font-size:11px;background:#c8a45d22;color:#c8a45d;border:1px solid #c8a45d55;padding:3px 10px;border-radius:20px;font-weight:800}
+.card{background:linear-gradient(145deg,#ffffff0b,#ffffff03);border:1px solid #c8a45d33;border-radius:18px;padding:16px;margin-bottom:14px}
 .card.ok{background:#12351f;border-color:#2c6b45}
-.card.err{background:#2a0000;border-color:#ff6b6b}
-label{display:block;margin:14px 0 6px;color:#ffd0d0;font-size:14px}
-input,textarea,select{width:100%;background:#4d0101;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:12px;font:inherit}
+.card.err{background:#2a0508;border-color:#a30d26}
+label{display:block;margin:14px 0 6px;color:#d9c28f;font-size:14px}
+input,textarea,select{width:100%;background:#0b0607;color:#fff;border:1px solid #c8a45d3d;border-radius:12px;padding:12px;font:inherit}
 input[type=color]{height:48px;padding:4px}
 input[type=checkbox]{width:auto}
 .imgrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .chk{display:flex;gap:6px;align-items:center;margin:0}
 .gi{width:46px;height:46px;border-radius:50%;object-fit:cover}
-.gi.ph{background:#ff9393;color:#3d0307;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
+.gi.ph{background:#c8a45d;color:#080808;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
 .g{margin-bottom:12px}.g .gn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dc{background:#313338;color:#dbdee1;border-radius:10px;padding:12px;margin-top:8px}
 .dcbar{border-inline-start:5px solid var(--c,#b3121b);background:#2b2d31;border-radius:6px;padding:12px}
@@ -89,47 +296,47 @@ input[type=checkbox]{width:auto}
 .dcbar img{max-width:100%;border-radius:8px;margin-top:10px;display:none}
 .pbrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pbn{padding:8px 14px;border-radius:6px;font-size:14px;font-weight:600;color:#fff}
-.lbl{font-weight:800}.lbl.s{margin-top:14px;font-size:13px;color:#ffd0d0}
-.it{display:flex;align-items:center;gap:10px;background:#4d0101;border-radius:12px;padding:9px 12px;margin-top:8px}
-.it small{color:#f1b9b9;margin-inline-start:auto}
+.lbl{font-weight:800;color:#e8cf9a}.lbl.s{margin-top:14px;font-size:13px;color:#d9c28f}
+.it{display:flex;align-items:center;gap:10px;background:#140a0d;border:1px solid #c8a45d1f;border-radius:12px;padding:9px 12px;margin-top:8px}
+.it small{color:#b8a98e;margin-inline-start:auto}
 .it input{border:0;background:transparent;padding:4px}
 .dot{width:12px;height:12px;border-radius:50%;flex:none}
-.x{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer;margin-inline-start:auto}
+.x{border:0;background:#ffffff14;color:#e8cf9a;border-radius:8px;width:30px;height:30px;cursor:pointer;margin-inline-start:auto}
 .it small + .x{margin-inline-start:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chipc{margin:0}.chipc input{display:none}
-.chipc span{display:block;padding:8px 14px;border-radius:20px;background:#4d0101;border:1px solid rgba(255,255,255,.18);font-size:14px}
-.chipc input:checked + span{background:#ff9393;color:#3d0307;font-weight:800}
-.sep{height:1px;background:rgba(255,255,255,.12);margin:18px 0}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;z-index:100}
+.chipc span{display:block;padding:8px 14px;border-radius:20px;background:#140a0d;border:1px solid #c8a45d33;font-size:14px}
+.chipc input:checked + span{background:#c8a45d;color:#080808;font-weight:800}
+.sep{height:1px;background:#c8a45d2b;margin:18px 0}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-end;z-index:100}
 .ov.open{display:flex}
-.sheet{background:#4d0101;width:100%;max-width:720px;margin:0 auto;max-height:90vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px}
+.sheet{background:#0f0809;border-top:1px solid #c8a45d55;width:100%;max-width:720px;margin:0 auto;max-height:90vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.opt{background:#6e0202;border:2px solid transparent;border-radius:16px;padding:14px;text-align:center;cursor:pointer}
-.opt b{display:block;margin:4px 0}.opt small{color:#f1b9b9}
-.opt.on{border-color:#ff9393;background:#8a0b0b}
+.opt{background:#1a0a0e;border:2px solid #c8a45d22;border-radius:16px;padding:14px;text-align:center;cursor:pointer}
+.opt b{display:block;margin:4px 0}.opt small{color:#b8a98e}
+.opt.on{border-color:#c8a45d;background:#2a0a12}
 .sws{display:flex;gap:10px}
 .sw{flex:1;border:3px solid transparent;border-radius:12px;padding:10px 4px;text-align:center;font-size:13px;font-weight:700;cursor:pointer;color:#fff}
-.sw.on{border-color:#fff}
+.sw.on{border-color:#c8a45d}
 .soon{min-height:calc(100vh - 150px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
-.soon h2{font-size:64px;margin:0;letter-spacing:6px;color:#ff9393}
+.soon h2{font-size:64px;margin:0;letter-spacing:6px;color:#c8a45d;text-shadow:0 0 30px #c8a45d55}
 .acc{min-height:calc(100vh - 100px);display:flex;flex-direction:column;justify-content:center;gap:22px}
-.idc{position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(145deg,#c01818,#6a0000 55%,#260000);border:1px solid rgba(255,214,150,.4);box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2);padding:0 20px 24px;text-align:center}
-.idc .bn{height:120px;margin:0 -20px;background:linear-gradient(120deg,var(--a,#ff6b6b),#3d0307)}
-.idc .bn:after{content:"";display:block;height:100%;background:radial-gradient(circle at 20% 0,rgba(255,255,255,.35),transparent 55%)}
-.idc .av{width:132px;height:132px;border-radius:50%;margin:-66px auto 0;padding:5px;background:conic-gradient(#ffd696,#ff6b6b,#ffd696,#ff6b6b,#ffd696);box-shadow:0 0 40px rgba(255,150,100,.45)}
-.idc .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:4px solid #3d0307;background:#3d0307}
-.idc h2{margin:14px 0 2px;font-size:26px}
-.idc .un{color:#ffd0d0;direction:ltr}
+.idc{position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(145deg,#7c0b20,#3b0711 55%,#120407);border:1px solid #c8a45d77;box-shadow:0 30px 70px #000a,inset 0 1px 0 #ffffff20;padding:0 20px 24px;text-align:center}
+.idc .bn{height:120px;margin:0 -20px;background:linear-gradient(120deg,var(--a,#a30d26),#210409)}
+.idc .bn:after{content:"";display:block;height:100%;background:radial-gradient(circle at 20% 0,rgba(255,255,255,.3),transparent 55%)}
+.idc .av{width:132px;height:132px;border-radius:50%;margin:-66px auto 0;padding:5px;background:conic-gradient(#c8a45d,#7c0b20,#c8a45d,#7c0b20,#c8a45d);box-shadow:0 0 40px #c8a45d44}
+.idc .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:4px solid #080808;background:#080808}
+.idc h2{margin:14px 0 2px;font-size:26px;color:#fff2cf}
+.idc .un{color:#d9c28f;direction:ltr}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
-.stats div{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:12px 4px}
-.stats b{display:block;font-size:15px}.stats span{font-size:11px;color:#ffd0d0}
-.hint{text-align:center;color:#ffd0d0;animation:bob 1.6s infinite}
+.stats div{background:#0006;border:1px solid #c8a45d33;border-radius:16px;padding:12px 4px}
+.stats b{display:block;font-size:15px}.stats span{font-size:11px;color:#b8a98e}
+.hint{text-align:center;color:#c8a45d;animation:bob 1.6s infinite}
 @keyframes bob{50%{transform:translateY(8px)}}
 .stars{display:flex;justify-content:center;gap:6px;direction:ltr;margin:14px 0}
-.star{border:0;background:none;font-size:40px;color:#5a1010;cursor:pointer;padding:0}
-.star.on{color:#ffd24a;text-shadow:0 0 14px rgba(255,210,74,.6)}
-.avg{text-align:center;color:#ffd0d0}
+.star{border:0;background:none;font-size:40px;color:#3a1a1f;cursor:pointer;padding:0}
+.star.on{color:#c8a45d;text-shadow:0 0 14px #c8a45d88}
+.avg{text-align:center;color:#b8a98e}
 """
 
 MENU_JS = ("<script>(function(){var b=document.getElementById('hb'),m=document.getElementById('menu');"
@@ -141,13 +348,13 @@ def fill(tpl: str, **kw) -> str:
     return re.sub(r"__([A-Z]+)__", lambda m: kw.get(m.group(1), m.group(0)), tpl)
 
 
-def page(title: str, body: str, status: int = 200, landing: bool = False) -> HTMLResponse:
+def page(title: str, body: str, status: int = 200) -> HTMLResponse:
     doc = (
         '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="theme-color" content="#650202">'
+        '<meta name="theme-color" content="#080808">'
         f'<title>{e(title)}</title><style>{CSS}</style></head>'
-        f'<body class="{"landing" if landing else ""}">{body}</body></html>'
+        f'<body>{body}</body></html>'
     )
     return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store"})
 
@@ -470,14 +677,7 @@ def create_app(bot) -> FastAPI:
     async def home(request: Request):
         if get_session(request):
             return RedirectResponse("/dashboard")
-        return page("لوحة التحكم", """
-            <div class="strip">يا هلا والله ومرحبا فيك يا بطل 🌹
-              <small>نورت لوحة تحكم البوت، سجّل دخولك وخلّنا نرتّب لك سيرفرك على أكمل وجه</small></div>
-            <div class="center"><div class="hero">
-              <div class="logo">🤖</div>
-              <p>حيّاك الله! دخّل بحسابك في ديسكورد وابدأ تدير بوتك من هنا بكل سهولة.</p>
-              <a class="btn big" href="/login">تسجيل الدخول بـ Discord</a>
-            </div></div>""", landing=True)
+        return HTMLResponse(LANDING, headers={"Cache-Control": "no-store"})
 
     @app.get("/login")
     async def login(request: Request):
@@ -503,7 +703,7 @@ def create_app(bot) -> FastAPI:
             })
             if r.status_code != 200:
                 return page("خطأ", '<div class="wrap"><div class="card err">فشل تسجيل الدخول، جرب مرة ثانية.</div>'
-                                   '<a class="btn" href="/">رجوع</a></div>', 400, landing=True)
+                                   '<a class="btn" href="/">رجوع</a></div>', 400)
             h = {"Authorization": f"Bearer {r.json()['access_token']}"}
             ur = await http.get(f"{API}/users/@me", headers=h)
             gr = await http.get(f"{API}/users/@me/guilds", headers=h)
@@ -536,7 +736,7 @@ def create_app(bot) -> FastAPI:
             SESSIONS.pop(request.session.pop("sid", ""), None)
         return RedirectResponse("/", status_code=303)
 
-    # ---------- بعد الدخول: صفحة فاضية دموية ----------
+    # ---------- بعد الدخول: صفحة فاضية ----------
     @app.get("/dashboard")
     async def dashboard(request: Request):
         sess = get_session(request)
@@ -567,7 +767,7 @@ def create_app(bot) -> FastAPI:
         avg, cnt = await db.rating_stats()
         created = datetime.fromtimestamp(
             ((sess["uid"] >> 22) + 1420070400000) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-        accent = f"#{sess['accent']:06x}" if sess.get("accent") else "#ff6b6b"
+        accent = f"#{sess['accent']:06x}" if sess.get("accent") else "#a30d26"
         stars = "".join(
             f'<button type="button" class="star{" on" if mine >= n else ""}" data-v="{n}">★</button>'
             for n in range(1, 7))
