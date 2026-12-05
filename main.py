@@ -4,9 +4,11 @@ import logging
 from pathlib import Path
 
 import discord
+import uvicorn
 from discord.ext import commands
 
 from database import Database
+from dashboard import create_app
 
 logging.basicConfig(
     level=logging.INFO,
@@ -15,7 +17,7 @@ logging.basicConfig(
 log = logging.getLogger("bot")
 
 TOKEN = os.getenv("TOKEN")
-GUILD_ID = os.getenv("GUILD_ID")  # اختياري: لتحديث الأوامر فوراً
+PORT = int(os.getenv("SERVER_PORT") or os.getenv("PORT") or "25684")
 
 intents = discord.Intents.default()
 intents.members = True
@@ -32,22 +34,16 @@ class MyBot(commands.Bot):
 
     async def setup_hook(self):
         await self.db.connect()
-
-        for file in sorted(Path("cogs").glob("*.py")):
-            if file.name.startswith("_"):
-                continue
-            try:
-                await self.load_extension(f"cogs.{file.stem}")
-                log.info(f"تم تحميل: {file.name}")
-            except Exception:
-                log.exception(f"فشل تحميل: {file.name}")
-
-        if GUILD_ID:
-            guild = discord.Object(id=int(GUILD_ID))
-            self.tree.copy_global_to(guild=guild)
-            await self.tree.sync(guild=guild)
-        else:
-            await self.tree.sync()
+        if Path("cogs").is_dir():
+            for file in sorted(Path("cogs").glob("*.py")):
+                if file.name.startswith("_"):
+                    continue
+                try:
+                    await self.load_extension(f"cogs.{file.stem}")
+                    log.info(f"تم تحميل: {file.name}")
+                except Exception:
+                    log.exception(f"فشل تحميل: {file.name}")
+        await self.tree.sync()
 
     async def on_ready(self):
         log.info(f"البوت اشتغل: {self.user} ({self.user.id})")
@@ -58,10 +54,17 @@ class MyBot(commands.Bot):
 
 
 async def main():
-    if not TOKEN:
-        raise RuntimeError("متغير TOKEN غير موجود في الاستضافة")
+    required = ["TOKEN", "CLIENT_ID", "CLIENT_SECRET", "SESSION_SECRET", "BASE_URL"]
+    missing = [k for k in required if not os.getenv(k)]
+    if missing:
+        raise RuntimeError(f"متغيرات ناقصة في الاستضافة: {', '.join(missing)}")
+
     async with MyBot() as bot:
-        await bot.start(TOKEN)
+        app = create_app(bot)
+        server = uvicorn.Server(
+            uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
+        )
+        await asyncio.gather(bot.start(TOKEN), server.serve())
 
 
 if __name__ == "__main__":
