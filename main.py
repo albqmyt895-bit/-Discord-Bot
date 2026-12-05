@@ -6,6 +6,8 @@ from pathlib import Path
 import discord
 from discord.ext import commands
 
+from database import Database
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -13,7 +15,7 @@ logging.basicConfig(
 log = logging.getLogger("bot")
 
 TOKEN = os.getenv("TOKEN")
-GUILD_ID = os.getenv("GUILD_ID")  # اختياري
+GUILD_ID = os.getenv("GUILD_ID")  # اختياري: لتحديث الأوامر فوراً
 
 intents = discord.Intents.default()
 intents.members = True
@@ -26,8 +28,11 @@ class MyBot(commands.Bot):
             intents=intents,
             help_command=None,
         )
+        self.db = Database()
 
     async def setup_hook(self):
+        await self.db.connect()
+
         for file in sorted(Path("cogs").glob("*.py")):
             if file.name.startswith("_"):
                 continue
@@ -46,6 +51,10 @@ class MyBot(commands.Bot):
 
     async def on_ready(self):
         log.info(f"البوت اشتغل: {self.user} ({self.user.id})")
+
+    async def close(self):
+        await self.db.close()
+        await super().close()
 
 
 async def main():
