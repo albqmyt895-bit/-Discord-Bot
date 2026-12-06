@@ -31,6 +31,7 @@ class MyBot(commands.Bot):
             help_command=None,
         )
         self.db = Database()
+        self.web = None
 
     async def setup_hook(self):
         await self.db.connect()
@@ -43,7 +44,7 @@ class MyBot(commands.Bot):
                     log.info(f"تم تحميل: {file.name}")
                 except Exception:
                     log.exception(f"فشل تحميل: {file.name}")
-        await self.tree.sync()
+        # لا مزامنة تلقائية: الأوامر تتزامن من لوحة التحكم (قسم الأوامر)
 
     async def on_ready(self):
         log.info(f"البوت اشتغل: {self.user} ({self.user.id})")
@@ -60,9 +61,9 @@ async def main():
         raise RuntimeError(f"متغيرات ناقصة في الاستضافة: {', '.join(missing)}")
 
     async with MyBot() as bot:
-        app = create_app(bot)
+        bot.web = create_app(bot)
         server = uvicorn.Server(
-            uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
+            uvicorn.Config(bot.web, host="0.0.0.0", port=PORT, log_level="info")
         )
         await asyncio.gather(bot.start(TOKEN), server.serve())
 
