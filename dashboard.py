@@ -398,7 +398,7 @@ def app_page(sess: dict, title: str, body: str, status: int = 200) -> HTMLRespon
       <h3>الأقسام</h3>
       <a href="/tickets"><span>🎫 التكت</span></a>
       <a href="/welcome"><span>👋 الترحيب والمغادرة</span></a>
-      <a href="/soon/commands"><span>⌨️ الأوامر</span><span class="tag">SOON</span></a>
+      <a href="/commands"><span>⌨️ الأوامر</span><span class="tag">SOON</span></a>
       <a href="/soon/protection"><span>🛡️ حماية السيرفر</span><span class="tag">SOON</span></a>
       <a href="/account"><span>👤 حسابي</span></a>
     </nav>"""
