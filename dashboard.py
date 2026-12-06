@@ -1,1182 +1,335 @@
-import html
+import copy
+import hashlib
 import json
 import os
 import re
-import secrets
-from datetime import datetime, timezone
-from pathlib import Path
-from urllib.parse import urlencode
 
-import discord
-import httpx
-from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               RedirectResponse, Response)
-from starlette.middleware.sessions import SessionMiddleware
+import aiosqlite
 
-from database import DEFAULT_TICKET
+DB_PATH = "data/bot.db"
 
-API = "https://discord.com/api/v10"
-CLIENT_ID = os.getenv("CLIENT_ID")
-CLIENT_SECRET = os.getenv("CLIENT_SECRET")
-BASE_URL = (os.getenv("BASE_URL") or "").rstrip("/")
-SESSION_SECRET = os.getenv("SESSION_SECRET") or secrets.token_hex(32)
-REDIRECT_URI = f"{BASE_URL}/callback"
-# قنوات + رسائل + Embed + ملفات + سجل + Manage Roles + منشن الرتب
-BOT_PERMS = 268692496
-
-UPLOAD_DIR = Path("data/uploads")
-MAX_IMG = 8 * 1024 * 1024
-
-SESSIONS: dict[str, dict] = {}
-e = html.escape
-
-STYLES = {"primary", "secondary", "success", "danger"}
-EMOJI_RE = re.compile(
-    r"[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u23FF\u2460-\u27BF"
-    r"\u2900-\u297F\u2B00-\u2BFF\u3030\u303D\u3297\u3299\u00A9\u00AE"
-    r"\u200D\uFE0F\u20E3]{1,8}")
-CUSTOM_EMOJI_RE = re.compile(r"<a?:\w{2,32}:\d{15,25}>")
-HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
-ID_RE = re.compile(r"[a-f0-9]{8}")
-
-# ====================== الصفحة الأولى ======================
-LANDING = r'''<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#080808">
-<title>OITSHR | Royal Experience</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<style>
-:root {
-  --red:#a30d26;
-  --gold:#c8a45d;
-  --black:#080808;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-body{
-  font-family:'Cairo',sans-serif;
-  background:var(--black);
-  color:#fff;
-  min-height:100vh;
-  overflow-x:hidden;
-}
-body:before{
-  content:"";
-  position:fixed;inset:0;z-index:-2;
-  background:
-  radial-gradient(ellipse at 50% 35%,#5d071a55,transparent 48%),
-  radial-gradient(ellipse at 10% 90%,#8b102322,transparent 40%),
-  linear-gradient(145deg,#090909,#10090b 55%,#050505);
-}
-body:after{
-  content:"";position:fixed;inset:0;z-index:-1;
-  opacity:.12;pointer-events:none;
-  background-image:linear-gradient(#ffffff12 1px,transparent 1px),
-  linear-gradient(90deg,#ffffff12 1px,transparent 1px);
-  background-size:55px 55px;
-}
-header{
-  width:min(1150px,92%);
-  margin:25px auto;
-  padding:15px 22px;
-  border:1px solid #c8a45d38;
-  border-radius:16px;
-  background:#ffffff08;
-  backdrop-filter:blur(18px);
-  display:flex;align-items:center;justify-content:space-between;
-}
-.logo{
-  font-size:25px;font-weight:900;letter-spacing:4px;
-  color:var(--gold);
-  text-shadow:0 0 22px #c8a45d55;
-}
-.status{
-  color:#b8a98e;font-size:12px;
-  display:flex;align-items:center;gap:9px;
-}
-.dot{
-  width:7px;height:7px;border-radius:50%;
-  background:#c8a45d;box-shadow:0 0 12px #c8a45d;
-}
-.hero{
-  width:min(1000px,92%);
-  margin:85px auto 70px;
-  text-align:center;
-  animation:appear 1.1s ease both;
-}
-.emblem{
-  width:100px;height:100px;margin:0 auto 27px;
-  border:1px solid #c8a45d99;
-  transform:rotate(45deg);
-  display:grid;place-items:center;
-  box-shadow:0 0 45px #9b102633,inset 0 0 25px #c8a45d15;
-  background:linear-gradient(135deg,#310712,#0b0809);
-}
-.emblem span{
-  transform:rotate(-45deg);
-  color:var(--gold);font-size:39px;font-weight:900;
-}
-.overline{
-  color:var(--gold);font-size:12px;
-  letter-spacing:5px;font-weight:700;
-  margin-bottom:15px;
-}
-h1{
-  font-size:clamp(48px,10vw,100px);
-  font-weight:900;letter-spacing:8px;
-  line-height:1.25;
-  background:linear-gradient(110deg,#fff2cf,#c8a45d 42%,#fff0c4 65%,#9d6b30);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 8px 30px #c8a45d22);
-}
-.line{
-  width:130px;height:1px;margin:24px auto;
-  background:linear-gradient(90deg,transparent,var(--gold),transparent);
-}
-.description{
-  color:#bcb4b2;font-size:15px;line-height:2.2;
-  max-width:600px;margin:0 auto;
-}
-.login{
-  display:inline-flex;align-items:center;justify-content:center;
-  gap:12px;margin-top:35px;padding:15px 35px;
-  border:1px solid #d9b66f;
-  border-radius:9px;
-  background:linear-gradient(110deg,#7c0b20,#3b0711);
-  color:#fff;text-decoration:none;font-weight:800;
-  font-family:inherit;font-size:14px;
-  box-shadow:0 0 30px #9b102633,inset 0 1px #ffffff25;
-  transition:.3s;
-}
-.login:hover{
-  transform:translateY(-4px);
-  box-shadow:0 10px 40px #b0183b55;
-  background:linear-gradient(110deg,#a20e2b,#570817);
-}
-.login svg{width:21px;height:21px;fill:white}
-.note{margin-top:14px;color:#716a66;font-size:11px}
-.features{
-  width:min(950px,92%);margin:0 auto 75px;
-  display:grid;grid-template-columns:repeat(3,1fr);gap:16px;
-}
-.feature{
-  padding:27px 18px;text-align:center;
-  border:1px solid #c8a45d28;
-  background:linear-gradient(145deg,#ffffff0b,#ffffff03);
-  border-radius:14px;backdrop-filter:blur(12px);
-  transition:.3s;
-}
-.feature:hover{
-  border-color:#c8a45d88;
-  transform:translateY(-5px);
-  background:#8c102018;
-}
-.feature .symbol{font-size:25px;color:var(--gold);margin-bottom:12px}
-.feature h3{font-size:15px;margin-bottom:8px;color:#eee0c3}
-.feature p{font-size:12px;color:#938b87;line-height:2}
-footer{
-  border-top:1px solid #ffffff12;
-  padding:22px;text-align:center;
-  color:#69615d;font-size:11px;letter-spacing:1px;
-}
-footer span{color:var(--gold)}
-@keyframes appear{
-  from{opacity:0;transform:translateY(25px)}
-  to{opacity:1;transform:translateY(0)}
-}
-@media(max-width:650px){
-  .hero{margin:70px auto 55px}
-  .features{grid-template-columns:1fr;max-width:390px}
-  header{margin-top:14px}
-  .status{font-size:10px}
-  h1{letter-spacing:4px}
-}
-</style>
-</head>
-<body>
-
-<header>
-  <div class="logo">OITSHR</div>
-  <div class="status"><span class="dot"></span> عالم OITSHR الرسمي</div>
-</header>
-
-<main>
-  <section class="hero">
-    <div class="emblem"><span>O</span></div>
-    <div class="overline">THE ROYAL EXPERIENCE</div>
-    <h1>OITSHR</h1>
-    <div class="line"></div>
-    <p class="description">
-      السلام عليكم في بوتي المتواضع، فيه تقريباً كل الأوامر الحلوة،
-      وبس إن شاء الله يفيدكم.
-      <br>
-      عالم مختلف، تجربة استثنائية، وفخامة تليق بك.
-    </p>
-
-    <a class="login" href="/login">
-      <svg viewBox="0 0 24 24"><path d="M19.7 5.3a19.8 19.8 0 0 0-4.9-1.5l-.6 1.2a18 18 0 0 0-5.4 0l-.6-1.2a19.8 19.8 0 0 0-4.9 1.5C.2 9.1-.6 12.8-.2 16.4a20 20 0 0 0 6 3l1.3-2.1-2-1a13 13 0 0 0 .5-.4 14 14 0 0 0 12.8 0l.5.4-2 1 1.3 2.1a20 20 0 0 0 6-3c.5-4.2-.8-7.8-4.5-11.1ZM8.5 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
-      تسجيل الدخول عبر Discord
-    </a>
-    <p class="note">بوابتك إلى تجربة OITSHR</p>
-  </section>
-
-  <section class="features">
-    <div class="feature">
-      <div class="symbol">♛</div>
-      <h3>الأوامر</h3>
-      <p>مجموعة من الأوامر المميزة لتجربة أفضل.</p>
-    </div>
-    <div class="feature">
-      <div class="symbol">✧</div>
-      <h3>الحماية</h3>
-      <p>تجربة منظمة واهتمام بسلامة مجتمعك.</p>
-    </div>
-    <div class="feature">
-      <div class="symbol">◇</div>
-      <h3>التفاعل</h3>
-      <p>أدوات تفاعلية تضيف لمجتمعك طابعاً مختلفاً.</p>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <span>OITSHR</span> — THE ROYAL EXPERIENCE
-  <br>ALL RIGHTS RESERVED © 2026
-</footer>
-
-</body>
-</html>
-'''
-
-# ====================== تصميم باقي الصفحات ======================
-CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{scroll-behavior:smooth}
-body{margin:0;font-family:'Cairo',system-ui,sans-serif;color:#f3ead7;min-height:100vh;
-background:radial-gradient(ellipse at 50% 0,#5d071a66,transparent 50%),radial-gradient(ellipse at 10% 100%,#8b102333,transparent 45%),#080808;background-attachment:fixed}
-a{color:inherit;text-decoration:none}
-h1{font-size:22px;margin:0;color:#e8cf9a}
-h3{margin:0 0 8px;font-size:17px;color:#e8cf9a}
-.wrap{max-width:720px;margin:0 auto;padding:18px 16px 70px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-.muted{color:#b8a98e;font-size:13px}
-.btn{display:inline-block;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#fff;border:1px solid #d9b66f;border-radius:12px;padding:13px 22px;font:inherit;font-weight:800;cursor:pointer;text-align:center;box-shadow:0 0 24px #9b102633}
-.btn:disabled{opacity:.4;cursor:not-allowed}
-.btn.alt{background:#ffffff0a;color:#e8cf9a;border:1px solid #c8a45d55;box-shadow:none}
-.btn.sm{padding:9px 15px;font-size:14px}
-.btn.out{background:#1a0508;color:#e8cf9a;border:1px solid #c8a45d55;width:100%;padding:15px;box-shadow:none}
-.btn.wide{width:100%}
-.top{position:sticky;top:0;z-index:50;height:64px;background:#0c0708ee;backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #c8a45d38}
-.hb{width:46px;height:46px;border:1px solid #c8a45d44;border-radius:13px;background:#ffffff0a;display:flex;flex-direction:column;gap:5px;align-items:center;justify-content:center;cursor:pointer}
-.hb i{display:block;width:22px;height:3px;background:#c8a45d;border-radius:3px}
-.chip{display:flex;align-items:center;gap:10px;background:#ffffff0a;border:1px solid #c8a45d44;border-radius:30px;padding:5px 6px 5px 16px;max-width:60vw}
-.chip img{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #c8a45d}
-.chip span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu{position:fixed;top:70px;right:12px;width:min(310px,92vw);background:#0f0809;border:1px solid #c8a45d55;border-radius:18px;overflow:hidden;z-index:60;box-shadow:0 20px 50px #000a;display:none}
-.menu.open{display:block}
-.menu h3{margin:0;padding:16px 18px;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#e8cf9a;font-size:20px;border-bottom:1px solid #c8a45d55}
-.menu a{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-top:1px solid #c8a45d1f;font-size:17px}
-.menu a:active{background:#a30d2633}
-.tag{font-size:11px;background:#c8a45d22;color:#c8a45d;border:1px solid #c8a45d55;padding:3px 10px;border-radius:20px;font-weight:800}
-.card{background:linear-gradient(145deg,#ffffff0b,#ffffff03);border:1px solid #c8a45d33;border-radius:18px;padding:16px;margin-bottom:14px}
-.card.ok{background:#12351f;border-color:#2c6b45}
-.card.err{background:#2a0508;border-color:#a30d26}
-label{display:block;margin:14px 0 6px;color:#d9c28f;font-size:14px}
-input,textarea,select{width:100%;background:#0b0607;color:#fff;border:1px solid #c8a45d3d;border-radius:12px;padding:12px;font:inherit}
-input[type=color]{height:48px;padding:4px}
-input[type=checkbox]{width:auto}
-.imgrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.chk{display:flex;gap:6px;align-items:center;margin:0}
-.gi{width:46px;height:46px;border-radius:50%;object-fit:cover}
-.gi.ph{background:#c8a45d;color:#080808;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
-.g{margin-bottom:12px}.g .gn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dc{background:#313338;color:#dbdee1;border-radius:10px;padding:12px;margin-top:8px}
-.dcbar{border-inline-start:5px solid var(--c,#b3121b);background:#2b2d31;border-radius:6px;padding:12px}
-.dct{font-weight:700;color:#fff;margin-bottom:6px}
-.dcd{font-size:14px;white-space:pre-wrap;line-height:1.9}
-.dcbar img{max-width:100%;border-radius:8px;margin-top:10px;display:none}
-.pbrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.pbn{padding:8px 14px;border-radius:6px;font-size:14px;font-weight:600;color:#fff;cursor:pointer}
-.pbn.dis{opacity:.5;cursor:not-allowed}
-.lbl{font-weight:800;color:#e8cf9a}.lbl.s{margin-top:14px;font-size:13px;color:#d9c28f}
-.it{display:flex;align-items:center;gap:10px;background:#140a0d;border:1px solid #c8a45d1f;border-radius:12px;padding:9px 12px;margin-top:8px}
-.it input{border:0;background:transparent;padding:4px}
-.x{border:0;background:#ffffff14;color:#e8cf9a;border-radius:8px;width:30px;height:30px;cursor:pointer;flex:none}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chipc{margin:0}.chipc input{display:none}
-.chipc span{display:block;padding:8px 14px;border-radius:20px;background:#140a0d;border:1px solid #c8a45d33;font-size:14px}
-.chipc input:checked + span{background:#c8a45d;color:#080808;font-weight:800}
-.sep{height:1px;background:#c8a45d2b;margin:18px 0}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-end;z-index:100}
-.ov.open{display:flex}
-.sheet{background:#0f0809;border-top:1px solid #c8a45d55;width:100%;max-width:720px;margin:0 auto;max-height:90vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px}
-.soon{min-height:calc(100vh - 150px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
-.soon h2{font-size:64px;margin:0;letter-spacing:6px;color:#c8a45d;text-shadow:0 0 30px #c8a45d55}
-.acc{min-height:calc(100vh - 100px);display:flex;flex-direction:column;justify-content:center;gap:22px}
-.idc{position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(145deg,#7c0b20,#3b0711 55%,#120407);border:1px solid #c8a45d77;box-shadow:0 30px 70px #000a,inset 0 1px 0 #ffffff20;padding:0 20px 24px;text-align:center}
-.idc .bn{height:120px;margin:0 -20px;background:linear-gradient(120deg,var(--a,#a30d26),#210409)}
-.idc .bn:after{content:"";display:block;height:100%;background:radial-gradient(circle at 20% 0,rgba(255,255,255,.3),transparent 55%)}
-.idc .av{width:132px;height:132px;border-radius:50%;margin:-66px auto 0;padding:5px;background:conic-gradient(#c8a45d,#7c0b20,#c8a45d,#7c0b20,#c8a45d);box-shadow:0 0 40px #c8a45d44}
-.idc .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:4px solid #080808;background:#080808}
-.idc h2{margin:14px 0 2px;font-size:26px;color:#fff2cf}
-.idc .un{color:#d9c28f;direction:ltr}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
-.stats div{background:#0006;border:1px solid #c8a45d33;border-radius:16px;padding:12px 4px}
-.stats b{display:block;font-size:15px}.stats span{font-size:11px;color:#b8a98e}
-.hint{text-align:center;color:#c8a45d;animation:bob 1.6s infinite}
-@keyframes bob{50%{transform:translateY(8px)}}
-.stars{display:flex;justify-content:center;gap:6px;direction:ltr;margin:14px 0}
-.star{border:0;background:none;font-size:40px;color:#3a1a1f;cursor:pointer;padding:0}
-.star.on{color:#c8a45d;text-shadow:0 0 14px #c8a45d88}
-.avg{text-align:center;color:#b8a98e}
-.steps{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
-.stb{flex:none;border:1px solid #c8a45d44;background:#ffffff0a;color:#d9c28f;border-radius:30px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
-.stb.on{background:linear-gradient(110deg,#7c0b20,#3b0711);color:#fff;border-color:#d9b66f}
-.stb.ok:after{content:" ✓";color:#c8a45d}
-.stp{display:none}.stp.on{display:block}
-.bc{background:#140a0d;border:1px solid #c8a45d33;border-radius:16px;padding:12px;margin-top:10px}
-.bc.off{opacity:.55}
-.g2{display:grid;grid-template-columns:1fr 84px;gap:8px}
-.g2 input{background:#0b0607;border:1px solid #c8a45d3d}
-.imgbox{background:#0b0607;border:1px dashed #c8a45d55;border-radius:14px;padding:10px;text-align:center;margin-bottom:12px;min-height:90px;display:flex;align-items:center;justify-content:center}
-.imgbox img{max-width:100%;max-height:220px;border-radius:10px;display:none}
-pre.orig{background:#0b0607;border:1px solid #c8a45d33;border-radius:12px;padding:12px;white-space:pre-wrap;font-family:inherit;color:#d9c28f;line-height:2;margin:8px 0}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(30px);background:#0f0809;color:#e8cf9a;border:1px solid #c8a45d;border-radius:14px;padding:12px 20px;opacity:0;pointer-events:none;transition:.3s;z-index:200;max-width:90vw;text-align:center}
-.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS ticket_settings (
+    guild_id INTEGER PRIMARY KEY,
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    status TEXT DEFAULT 'open',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS bot_ratings (
+    user_id INTEGER PRIMARY KEY,
+    stars INTEGER NOT NULL,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS wl_settings (
+    guild_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (guild_id, kind)
+);
+CREATE TABLE IF NOT EXISTS member_numbers (
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
 """
 
-MENU_JS = ("<script>(function(){var b=document.getElementById('hb'),m=document.getElementById('menu');"
-           "b.onclick=function(v){v.stopPropagation();m.classList.toggle('open')};"
-           "document.addEventListener('click',function(v){if(!m.contains(v.target))m.classList.remove('open')})})();</script>")
+MIGRATIONS = [
+    "ALTER TABLE tickets ADD COLUMN claimed_by INTEGER",
+    "ALTER TABLE tickets ADD COLUMN number INTEGER DEFAULT 0",
+    "ALTER TABLE tickets ADD COLUMN ttype TEXT",
+    "ALTER TABLE tickets ADD COLUMN closed_by INTEGER",
+]
+
+STY = {"primary", "secondary", "success", "danger"}
+NUM_FMT = {"plain", "hash", "arabic"}
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+
+DEFAULT_TICKET = {
+    "title": "الدعم الفني",
+    "description": "اضغط على الزر لفتح تذكرة وفريق الدعم بيرد عليك بأقرب وقت.",
+    "color": "#B3121B",
+    "image": "",
+    "category_id": 0,
+    "log_channel_id": 0,
+    "support_roles": [],
+    "max_open": 1,
+    "info": (
+        "📋 معلومات التذكرة\n"
+        "صاحب التكت: {user}\n"
+        "نوع التكت: {type}\n"
+        "المسؤول: {staff}\n"
+        "الحالة: {status}\n"
+        "وقت الإنشاء: {time}"
+    ),
+    "panel_buttons": [
+        {"id": "d3f4a1b2", "label": "فتح تذكرة", "emoji": "🎫",
+         "style": "primary", "survey": []}
+    ],
+    "inside": {
+        "claim": {"label": "استلام", "emoji": "✋", "style": "success", "on": True},
+        "close": {"label": "إغلاق", "emoji": "🔒", "style": "danger", "on": True},
+        "add": {"label": "إضافة عضو", "emoji": "➕", "style": "secondary", "on": False},
+        "remove": {"label": "إزالة عضو", "emoji": "➖", "style": "secondary", "on": False},
+        "mention": {"label": "منشن الإدارة", "emoji": "🔔", "style": "primary", "on": False},
+    },
+}
+
+DEFAULT_WL = {
+    "welcome": {
+        "enabled": False,
+        "channel_id": 0,
+        "image": "",
+        "message": "يا هلا ومرحبا {user} في {server} 🌹",
+        "numbering": {"on": True, "text": "أنت العضو رقم {number} في السيرفر 🎉",
+                      "format": "plain"},
+        "panel": {
+            "title": "🎉 عضو جديد",
+            "description": "حيّاك الله يا {user}\nنورتنا في **{server}**",
+            "color": "#B3121B", "thumbnail": True,
+            "footer": "{server}", "timestamp": True,
+        },
+    },
+    "leave": {
+        "enabled": False,
+        "channel_id": 0,
+        "image": "",
+        "message": "",
+        "numbering": {"on": True, "text": "العضو رقم {number} هو اللي طلع من السيرفر 💔",
+                      "format": "plain"},
+        "panel": {
+            "title": "👋 عضو غادر",
+            "description": "غادرنا **{name}**، نتمنى له التوفيق 🤍",
+            "color": "#7C0B20", "thumbnail": True,
+            "footer": "{server}", "timestamp": True,
+        },
+    },
+}
 
 
-def fill(tpl: str, **kw) -> str:
-    return re.sub(r"__([A-Z]+)__", lambda m: kw.get(m.group(1), m.group(0)), tpl)
+def _int(v, default=0) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
 
 
-def page(title: str, body: str, status: int = 200) -> HTMLResponse:
-    doc = (
-        '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="theme-color" content="#080808">'
-        f'<title>{e(title)}</title><style>{CSS}</style></head>'
-        f'<body>{body}</body></html>'
-    )
-    return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store"})
+def normalize(data: dict) -> dict:
+    base = copy.deepcopy(DEFAULT_TICKET)
+    for k in ("title", "description", "image", "info"):
+        if isinstance(data.get(k), str) and (data[k] or k in ("description", "image")):
+            base[k] = data[k]
+    if isinstance(data.get("color"), str) and HEX.fullmatch(data["color"]):
+        base["color"] = data["color"]
+    base["category_id"] = _int(data.get("category_id"))
+    base["log_channel_id"] = _int(data.get("log_channel_id"))
+    base["max_open"] = max(1, min(5, _int(data.get("max_open"), 1)))
+    sr = data.get("support_roles")
+    if isinstance(sr, list):
+        base["support_roles"] = [int(x) for x in sr if str(x).isdigit()][:10]
 
-
-def app_page(sess: dict, title: str, body: str, status: int = 200) -> HTMLResponse:
-    top = f"""
-    <header class="top">
-      <button class="hb" id="hb" aria-label="القائمة"><i></i><i></i><i></i></button>
-      <a class="chip" href="/account"><img src="{e(sess['avatar'])}" alt=""><span>{e(sess['user'])}</span></a>
-    </header>
-    <nav class="menu" id="menu">
-      <h3>الأقسام</h3>
-      <a href="/tickets"><span>🎫 التكت</span></a>
-      <a href="/soon/commands"><span>⌨️ الأوامر</span><span class="tag">SOON</span></a>
-      <a href="/soon/protection"><span>🛡️ حماية السيرفر</span><span class="tag">SOON</span></a>
-      <a href="/account"><span>👤 حسابي</span></a>
-    </nav>"""
-    return page(title, f'{top}<main class="wrap">{body}</main>{MENU_JS}', status)
-
-
-def get_session(request: Request) -> dict | None:
-    return SESSIONS.get(request.session.get("sid", ""))
-
-
-def csrf_ok(sess: dict, token: str) -> bool:
-    return secrets.compare_digest(token.encode(), sess["csrf"].encode())
-
-
-def flash_html(sess: dict) -> str:
-    f = sess.pop("flash", None)
-    if not f:
-        return ""
-    return f'<div class="card {"ok" if f[0] == "ok" else "err"}">{e(f[1])}</div>'
-
-
-def avatar_url(u: dict) -> str:
-    if u.get("avatar"):
-        ext = "gif" if u["avatar"].startswith("a_") else "png"
-        return f"https://cdn.discordapp.com/avatars/{u['id']}/{u['avatar']}.{ext}?size=256"
-    return f"https://cdn.discordapp.com/embed/avatars/{(int(u['id']) >> 22) % 6}.png"
-
-
-def jerr(msg: str, code: int = 400) -> JSONResponse:
-    return JSONResponse({"ok": False, "error": msg}, status_code=code)
-
-
-def json_for_script(obj) -> str:
-    return (json.dumps(obj, ensure_ascii=False)
-            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-
-
-# ====================== تنظيف المدخلات ======================
-def clean_emoji(s) -> str:
-    s = str(s or "").strip()
-    return s if (EMOJI_RE.fullmatch(s) or CUSTOM_EMOJI_RE.fullmatch(s)) else ""
-
-
-def clean_style(s, default: str = "primary") -> str:
-    return s if s in STYLES else default
-
-
-def sniff(data: bytes) -> str | None:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data[:4] == b"GIF8":
-        return "gif"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
-async def handle_image(old: str, image_url: str, remove: bool, upload) -> str:
-    new = old
-    if upload is not None and upload.filename:
-        data = await upload.read(MAX_IMG + 1)
-        if len(data) > MAX_IMG:
-            raise ValueError("الصورة أكبر من 8MB")
-        ext = sniff(data)
-        if not ext:
-            raise ValueError("نوع الصورة غير مدعوم (PNG أو JPG أو GIF أو WEBP)")
-        name = f"{secrets.token_hex(16)}.{ext}"
-        (UPLOAD_DIR / name).write_bytes(data)
-        new = f"/uploads/{name}"
-    elif remove:
-        new = ""
-    else:
-        u = image_url.strip()
-        if u:
-            if not u.startswith("https://") or len(u) > 500:
-                raise ValueError("رابط الصورة لازم يبدأ بـ https://")
-            new = u
-    if old.startswith("/uploads/") and new != old:
-        (UPLOAD_DIR / old.rsplit("/", 1)[-1]).unlink(missing_ok=True)
-    return new
-
-
-def sanitize(old: dict, data: dict, guild: discord.Guild):
-    """يرجع (الإعدادات الجديدة, رسالة خطأ)"""
-    new = dict(old)
-
-    if "title" in data:
-        t = str(data["title"]).strip()[:80]
-        if not t:
-            return None, "اكتب اسم التكت."
-        new["title"] = t
-    if "description" in data:
-        new["description"] = str(data["description"]).strip()[:1500]
-    if "color" in data:
-        c = str(data["color"])
-        new["color"] = c if HEX_RE.fullmatch(c) else old["color"]
-
-    if "panel_buttons" in data:
-        raw = data["panel_buttons"]
-        if not isinstance(raw, list):
-            return None, "بيانات الأزرار غير صحيحة."
-        btns, seen = [], set()
-        for b in raw[:6]:
+    pbs = data.get("panel_buttons")
+    if isinstance(pbs, list) and pbs:
+        out = []
+        for i, b in enumerate(pbs[:6]):
             if not isinstance(b, dict):
                 continue
-            label = str(b.get("label", "")).strip()[:80]
-            if not label:
-                return None, "كل زر لازم يكون له اسم."
-            bid = str(b.get("id", ""))
-            if not ID_RE.fullmatch(bid) or bid in seen:
-                bid = secrets.token_hex(4)
-            seen.add(bid)
+            label = str(b.get("label") or "فتح تذكرة")[:80]
+            bid = b.get("id")
+            if not (isinstance(bid, str) and re.fullmatch(r"[a-f0-9]{8}", bid)):
+                bid = hashlib.md5(f"{i}:{label}".encode()).hexdigest()[:8]
             sv = b.get("survey")
-            survey = ([str(q).strip()[:45] for q in sv if str(q).strip()][:5]
-                      if isinstance(sv, list) else [])
-            btns.append({"id": bid, "label": label, "emoji": clean_emoji(b.get("emoji")),
-                         "style": clean_style(b.get("style")), "survey": survey})
-        if not btns:
-            return None, "لازم تضيف زر واحد على الأقل."
-        new["panel_buttons"] = btns
-
-    if "inside" in data:
-        raw = data["inside"]
-        if not isinstance(raw, dict):
-            return None, "بيانات الأزرار الداخلية غير صحيحة."
-        ins = {}
-        for kind, dflt in DEFAULT_TICKET["inside"].items():
-            r = raw.get(kind) if isinstance(raw.get(kind), dict) else {}
-            ins[kind] = {
-                "label": str(r.get("label", dflt["label"])).strip()[:80] or dflt["label"],
-                "emoji": clean_emoji(r.get("emoji")),
-                "style": clean_style(r.get("style"), dflt["style"]),
-                "on": True if kind in ("claim", "close") else bool(r.get("on")),
-            }
-        new["inside"] = ins
-
-    if "info" in data:
-        new["info"] = str(data["info"]).strip()[:1500] or DEFAULT_TICKET["info"]
-
-    if "support_roles" in data:
-        raw = data["support_roles"]
-        valid = {r.id for r in guild.roles if not r.is_default()}
-        ids = ([int(x) for x in raw if str(x).isdigit() and int(x) in valid][:10]
-               if isinstance(raw, list) else [])
-        if not ids:
-            return None, "اختر رتبة إدارة واحدة على الأقل."
-        new["support_roles"] = ids
-    return new, None
-
-
-async def read_json(request: Request) -> dict | None:
-    try:
-        ln = int(request.headers.get("content-length") or 0)
-    except ValueError:
-        ln = 0
-    if ln > 200_000:
-        return None
-    try:
-        d = await request.json()
-    except Exception:
-        return None
-    return d if isinstance(d, dict) else None
-
-
-# ====================== قالب صفحة التكت ======================
-EDITOR = r"""
-<div class="row"><h1>🎫 __GNAME__</h1><a class="btn alt sm" href="/tickets">رجوع</a></div>
-<div class="steps" id="steps"></div>
-<div id="msg"></div>
-
-<section class="stp card" id="s1">
-  <h3>1️⃣ معلومات التكت</h3>
-  <label>اسم التكت</label>
-  <input id="t_title" maxlength="80">
-  <label>الوصف</label>
-  <textarea id="t_desc" rows="4" maxlength="1500"></textarea>
-  <label>اللون</label>
-  <input type="color" id="t_color">
-  <br><br><button type="button" class="btn wide" data-save="1">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s2">
-  <h3>2️⃣ صورة التكت</h3>
-  <p class="muted">اختيارية، تقدر تتخطاها وتضغط حفظ.</p>
-  <div class="imgbox"><img id="im_prev" alt=""><div id="im_none" class="muted">بدون صورة</div></div>
-  <div class="imgrow">
-    <label class="btn alt sm" for="im_file" style="margin:0">📷 اختر من المعرض</label>
-    <input type="file" id="im_file" accept="image/*" hidden>
-    <label class="chk"><input type="checkbox" id="im_rm"> بدون صورة</label>
-  </div>
-  <input id="im_url" placeholder="أو الصق رابط صورة https://...">
-  <br><br><button type="button" class="btn wide" id="save2">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s3">
-  <h3>3️⃣ الأزرار (خارج التكت)</h3>
-  <p class="muted">أزرار اللوحة اللي يضغطها العضو عشان يفتح تذكرة. حد أقصى 6 • <b id="bcount"></b></p>
-  <div id="bl"></div>
-  <br>
-  <button type="button" class="btn alt wide" id="addb">➕ إضافة زر</button>
-  <br><br><button type="button" class="btn wide" data-save="3">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s4">
-  <h3>4️⃣ الأزرار داخل التكت</h3>
-  <p class="muted">الاستلام والإغلاق إجباريين وما تقدر تشيلهم. الباقي اختياري، فعّل اللي تبيه.</p>
-  <div id="il"></div>
-  <br><button type="button" class="btn wide" data-save="4">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s5">
-  <h3>5️⃣ رسالة معلومات التذكرة</h3>
-  <p class="muted">النص اللي يطلع داخل التذكرة. الكلمات بين الأقواس تتبدل تلقائياً:<br>
-  <b>{user}</b> صاحب التكت • <b>{type}</b> نوع التكت • <b>{staff}</b> المسؤول • <b>{status}</b> الحالة • <b>{time}</b> وقت الإنشاء</p>
-  <textarea id="info" rows="8" maxlength="1500"></textarea>
-  <div class="lbl s">النص الأصلي (انسخه والصقه فوق إذا ما تعرف وش تكتب)</div>
-  <pre class="orig" id="orig"></pre>
-  <div class="row" style="margin:0">
-    <button type="button" class="btn alt sm" id="copyb">📋 نسخ</button>
-    <button type="button" class="btn alt sm" id="resb">↩️ استرجاع الأصلي</button>
-  </div>
-  <br><button type="button" class="btn wide" data-save="5">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s6">
-  <h3>6️⃣ تحديد الرتب</h3>
-  <p class="muted">رتب الإدارة: هذي الرتب بس هي اللي تقدر تستلم وتغلق التذاكر، وهي اللي تنمنشن بزر «منشن الإدارة».</p>
-  <div class="chips" id="rl"></div>
-  <br><button type="button" class="btn wide" data-save="6">💾 حفظ والتالي</button>
-</section>
-
-<section class="stp card" id="s7">
-  <h3>7️⃣ المعاينة والإرسال</h3>
-  <div class="lbl">👁️ جرّب التكت بنفسك</div>
-  <div id="sim"></div>
-  <div class="sep"></div>
-  <h3>🚀 الإرسال</h3>
-  <label>الروم اللي تنرسل فيه لوحة التكت</label><select id="sel_ch"></select>
-  <label>الكاتيقوري (وين تنفتح التذاكر)</label><select id="sel_cat"></select>
-  <label>روم اللوق (نسخة التذاكر المغلقة)</label><select id="sel_log"></select>
-  <label>أقصى عدد تذاكر مفتوحة للعضو</label>
-  <input type="number" id="max_open" min="1" max="5">
-  <br><br><button type="button" class="btn wide" id="sendb">🚀 أرسل</button>
-</section>
-
-<div class="ov" id="qov"><div class="sheet" id="qsheet"></div></div>
-<div class="toast" id="toast"></div>
-
-<script>
-(function(){
-var S=__INIT__;
-var SAVE='/tickets/'+S.gid+'/save',IMG='/tickets/'+S.gid+'/image',SEND='/tickets/'+S.gid+'/send';
-var NAMES=['المعلومات','الصورة','الأزرار','داخل التكت','رسالة التذكرة','الرتب','المعاينة'];
-var COL={primary:'#5865f2',secondary:'#4e5058',success:'#248046',danger:'#da373c'};
-var SN=[['primary','أزرق'],['secondary','رمادي'],['success','أخضر'],['danger','أحمر']];
-var KN={claim:'استلام التذكرة',close:'إغلاق التذكرة',add:'إضافة عضو',remove:'إزالة عضو',mention:'منشن الإدارة'};
-var KEYS=['claim','close','add','remove','mention'];
-var cur=1,done={},file=null,tt;
-S.imgSaved=S.image||'';
-
-function $(i){return document.getElementById(i)}
-function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!==undefined)n.textContent=x;return n}
-function toast(t){var b=$('toast');b.textContent=t;b.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){b.classList.remove('on')},2600)}
-function msg(k,t){var m=$('msg');m.textContent='';if(!t)return;m.appendChild(el('div','card '+(k==='ok'?'ok':'err'),t))}
-function post(url,body){
-  var o={method:'POST',credentials:'same-origin',headers:{'X-CSRF':S.csrf}};
-  if(body instanceof FormData){o.body=body}else{o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
-  return fetch(url,o).then(function(r){return r.json()}).catch(function(){return {ok:false,error:'تعذر الاتصال بالسيرفر، حاول مرة ثانية.'}});
-}
-
-/* ---------- التنقل ---------- */
-function tabs(){
-  var s=$('steps');s.textContent='';
-  NAMES.forEach(function(n,i){
-    var b=el('button','stb'+(cur===i+1?' on':'')+(done[i+1]?' ok':''),(i+1)+'. '+n);
-    b.type='button';b.onclick=function(){go(i+1)};s.appendChild(b)});
-}
-function go(n){
-  cur=n;msg('');
-  for(var i=1;i<=7;i++)$('s'+i).classList.toggle('on',i===n);
-  tabs();
-  if(n===7)simReset();
-  window.scrollTo(0,0);
-}
-
-/* ---------- عناصر مشتركة ---------- */
-function field(ph,val,max,fn){var i=document.createElement('input');i.placeholder=ph;i.maxLength=max;i.value=val||'';i.oninput=function(){fn(this.value)};return i}
-function styleSel(o){var s=document.createElement('select');SN.forEach(function(p){var op=document.createElement('option');op.value=p[0];op.textContent=p[1];s.appendChild(op)});s.value=o.style;s.onchange=function(){o.style=this.value};return s}
-function rid(){var s='';for(var i=0;i<8;i++)s+='0123456789abcdef'.charAt(Math.floor(Math.random()*16));return s}
-
-/* ---------- 1: المعلومات ---------- */
-$('t_title').value=S.title;$('t_desc').value=S.description;$('t_color').value=S.color;
-$('t_title').oninput=function(){S.title=this.value};
-$('t_desc').oninput=function(){S.description=this.value};
-$('t_color').oninput=function(){S.color=this.value};
-
-/* ---------- 2: الصورة ---------- */
-function imgPrev(){var p=$('im_prev'),n=$('im_none');
-  if(S.image){p.src=S.image;p.style.display='block';n.style.display='none'}
-  else{p.removeAttribute('src');p.style.display='none';n.style.display='block'}}
-$('im_file').onchange=function(){var f=this.files[0];if(!f)return;file=f;$('im_rm').checked=false;$('im_url').value='';
-  var r=new FileReader();r.onload=function(){S.image=r.result;imgPrev()};r.readAsDataURL(f)};
-$('im_url').oninput=function(){var v=this.value.trim();file=null;$('im_file').value='';$('im_rm').checked=false;
-  S.image=(v.indexOf('https://')===0)?v:S.imgSaved;imgPrev()};
-$('im_rm').onchange=function(){if(this.checked){file=null;$('im_file').value='';$('im_url').value='';S.image=''}else{S.image=S.imgSaved}imgPrev()};
-$('save2').onclick=function(){
-  var fd=new FormData();fd.append('x','1');
-  if(file)fd.append('image_file',file);
-  else if($('im_rm').checked)fd.append('remove_image','1');
-  else if($('im_url').value.trim())fd.append('image_url',$('im_url').value.trim());
-  post(IMG,fd).then(function(r){
-    if(r.ok){S.image=r.image;S.imgSaved=r.image;file=null;$('im_file').value='';$('im_rm').checked=false;$('im_url').value='';imgPrev();done[2]=true;go(3)}
-    else{S.image=S.imgSaved;imgPrev();msg('err',r.error)}});
-};
-
-/* ---------- 3: أزرار اللوحة ---------- */
-function renderBtns(){
-  var c=$('bl');c.textContent='';
-  S.panel_buttons.forEach(function(b,i){
-    var card=el('div','bc'),top=el('div','row'),g=el('div','g2');
-    top.style.marginBottom='8px';
-    top.appendChild(el('b','','🔘 زر '+(i+1)));
-    var d=el('button','x','✕');d.type='button';d.onclick=function(){S.panel_buttons.splice(i,1);renderBtns()};
-    top.appendChild(d);card.appendChild(top);
-    g.appendChild(field('اسم الزر',b.label,80,function(v){b.label=v}));
-    g.appendChild(field('😀',b.emoji,40,function(v){b.emoji=v}));
-    card.appendChild(g);
-    var sw=styleSel(b);sw.style.marginTop='8px';card.appendChild(sw);
-    var q=el('div','');q.style.marginTop='10px';
-    if(b.survey.length){
-      q.appendChild(el('div','lbl s','📝 استبيان هذا الزر'));
-      b.survey.forEach(function(t,j){
-        var r=el('div','it');
-        r.appendChild(field('اكتب السؤال (حد أقصى 45 حرف)',t,45,function(v){b.survey[j]=v}));
-        var x=el('button','x','✕');x.type='button';x.onclick=function(){b.survey.splice(j,1);renderBtns()};
-        r.appendChild(x);q.appendChild(r)});
-      if(b.survey.length<5){var a=el('button','btn alt sm','➕ سؤال');a.type='button';a.style.marginTop='8px';a.onclick=function(){b.survey.push('');renderBtns()};q.appendChild(a)}
-    }else{
-      var a2=el('button','btn alt sm wide','📝 إضافة استبيان لهذا الزر');a2.type='button';a2.onclick=function(){b.survey.push('');renderBtns()};q.appendChild(a2)}
-    card.appendChild(q);c.appendChild(card)});
-  $('bcount').textContent=S.panel_buttons.length+' / 6';
-  $('addb').disabled=S.panel_buttons.length>=6;
-}
-$('addb').onclick=function(){if(S.panel_buttons.length>=6)return;S.panel_buttons.push({id:rid(),label:'',emoji:'',style:'primary',survey:[]});renderBtns()};
-
-/* ---------- 4: أزرار داخل التكت ---------- */
-function renderInside(){
-  var c=$('il');c.textContent='';
-  KEYS.forEach(function(k){
-    var o=S.inside[k],req=(k==='claim'||k==='close');
-    var card=el('div','bc'),top=el('div','row');top.style.marginBottom='8px';
-    top.appendChild(el('b','',KN[k]));
-    if(req){top.appendChild(el('span','tag','🔒 إجباري'))}
-    else{
-      var l=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=!!o.on;
-      cb.onchange=function(){o.on=this.checked;card.classList.toggle('off',!o.on)};
-      l.appendChild(cb);l.appendChild(document.createTextNode(' تفعيل'));top.appendChild(l);
-      card.classList.toggle('off',!o.on)}
-    card.appendChild(top);
-    var g=el('div','g2');
-    g.appendChild(field('اسم الزر',o.label,80,function(v){o.label=v}));
-    g.appendChild(field('😀',o.emoji,40,function(v){o.emoji=v}));
-    card.appendChild(g);
-    var sw=styleSel(o);sw.style.marginTop='8px';card.appendChild(sw);c.appendChild(card)});
-}
-
-/* ---------- 5: رسالة المعلومات ---------- */
-$('info').value=S.info;$('info').oninput=function(){S.info=this.value};
-$('orig').textContent=S.info_default;
-function fallbackCopy(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
-  try{document.execCommand('copy');toast('✅ تم النسخ')}catch(x){toast('انسخه يدوياً')}a.remove()}
-$('copyb').onclick=function(){var t=S.info_default;
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast('✅ تم النسخ')},function(){fallbackCopy(t)})}
-  else fallbackCopy(t)};
-$('resb').onclick=function(){S.info=S.info_default;$('info').value=S.info;toast('↩️ تم استرجاع الأصلي')};
-
-/* ---------- 6: الرتب ---------- */
-function renderRoles(){
-  var c=$('rl');c.textContent='';
-  if(!S.roles.length){c.appendChild(el('span','muted','ما فيه رتب في السيرفر'));return}
-  S.roles.forEach(function(r){
-    var l=el('label','chipc'),cb=document.createElement('input');cb.type='checkbox';cb.checked=S.support_roles.indexOf(r.id)>-1;
-    cb.onchange=function(){var i=S.support_roles.indexOf(r.id);
-      if(this.checked&&i<0)S.support_roles.push(r.id);
-      if(!this.checked&&i>-1)S.support_roles.splice(i,1)};
-    l.appendChild(cb);l.appendChild(el('span','',r.name));c.appendChild(l)});
-}
-
-/* ---------- الحفظ ---------- */
-function payload(n){
-  if(n===1)return {title:S.title,description:S.description,color:S.color};
-  if(n===3)return {panel_buttons:S.panel_buttons};
-  if(n===4)return {inside:S.inside};
-  if(n===5)return {info:S.info};
-  if(n===6)return {support_roles:S.support_roles};
-}
-function fullPayload(){return {title:S.title,description:S.description,color:S.color,panel_buttons:S.panel_buttons,inside:S.inside,info:S.info,support_roles:S.support_roles}}
-document.querySelectorAll('[data-save]').forEach(function(b){
-  b.onclick=function(){
-    var n=+this.getAttribute('data-save');
-    if(n===1&&!S.title.trim()){msg('err','اكتب اسم التكت أول.');return}
-    if(n===3){
-      if(!S.panel_buttons.length){msg('err','لازم تضيف زر واحد على الأقل.');return}
-      for(var i=0;i<S.panel_buttons.length;i++){if(!S.panel_buttons[i].label.trim()){msg('err','الزر رقم '+(i+1)+' بدون اسم.');return}}}
-    if(n===6&&!S.support_roles.length){msg('err','اختر رتبة إدارة واحدة على الأقل.');return}
-    post(SAVE,payload(n)).then(function(r){
-      if(r.ok){done[n]=true;go(n+1)}else{msg('err',r.error||'صار خطأ')}});
-  }});
-
-/* ---------- 7: المعاينة والتجربة ---------- */
-var sim={screen:'panel',btn:null,ans:[],claimed:false};
-function simReset(){sim={screen:'panel',btn:null,ans:[],claimed:false};simDraw()}
-function rep(t){return t.split('{user}').join('@أنت').split('{type}').join(sim.btn?sim.btn.label:'-').split('{staff}').join(sim.claimed?'@أنت':'لم يتم الاستلام').split('{status}').join('مفتوحة').split('{time}').join('الآن')}
-function pbtn(b,fn,dis){var s=el('span','pbn'+(dis?' dis':''),(b.emoji?b.emoji+' ':'')+b.label);s.style.background=COL[b.style]||COL.primary;if(fn&&!dis)s.onclick=fn;return s}
-function simDraw(){
-  var box=$('sim');box.textContent='';
-  var dc=el('div','dc');
-  if(sim.screen==='panel'){
-    var bar=el('div','dcbar');bar.style.setProperty('--c',S.color);
-    bar.appendChild(el('div','dct',S.title));bar.appendChild(el('div','dcd',S.description));
-    if(S.image){var im=document.createElement('img');im.src=S.image;im.style.display='block';bar.appendChild(im)}
-    dc.appendChild(bar);
-    var row=el('div','pbrow');
-    S.panel_buttons.forEach(function(b){row.appendChild(pbtn(b,function(){simOpen(b)}))});
-    dc.appendChild(row);box.appendChild(dc);
-    box.appendChild(el('div','muted','👆 اضغط على أي زر وجرّب فتح التذكرة'));
-  }else{
-    dc.appendChild(el('div','lbl','# ticket-0001'));
-    dc.appendChild(el('div','dcd','@أنت @الإدارة'));
-    var bar2=el('div','dcbar');bar2.style.setProperty('--c',S.color);bar2.style.marginTop='8px';
-    bar2.appendChild(el('div','dct',S.title));
-    bar2.appendChild(el('div','dcd',rep(S.info)));
-    sim.ans.forEach(function(a){var f=el('div','');f.style.marginTop='8px';f.appendChild(el('b','',a[0]));f.appendChild(el('div','dcd',a[1]||'-'));bar2.appendChild(f)});
-    dc.appendChild(bar2);
-    var row2=el('div','pbrow');
-    KEYS.forEach(function(k){var o=S.inside[k];if(k!=='claim'&&k!=='close'&&!o.on)return;
-      row2.appendChild(pbtn(o,function(){simIn(k)},k==='claim'&&sim.claimed))});
-    dc.appendChild(row2);box.appendChild(dc);
-    var back=el('button','btn alt sm','↩️ رجوع للوحة');back.type='button';back.style.marginTop='10px';back.onclick=simReset;box.appendChild(back);
-  }
-}
-function simOpen(b){
-  var qs=b.survey.filter(function(q){return q.trim()});
-  if(!qs.length){sim.btn=b;sim.ans=[];sim.claimed=false;sim.screen='ticket';simDraw();return}
-  var sh=$('qsheet');sh.textContent='';sh.appendChild(el('h3','','📝 '+(b.label||'استبيان')));
-  var ins=[];
-  qs.forEach(function(q){sh.appendChild(el('label','',q));var t=document.createElement('textarea');t.rows=2;sh.appendChild(t);ins.push([q,t])});
-  var ok=el('button','btn wide','إرسال');ok.type='button';ok.style.marginTop='12px';
-  ok.onclick=function(){sim.btn=b;sim.ans=ins.map(function(p){return [p[0],p[1].value]});sim.claimed=false;sim.screen='ticket';$('qov').classList.remove('open');simDraw()};
-  var cn=el('button','btn alt wide','إلغاء');cn.type='button';cn.style.marginTop='8px';cn.onclick=function(){$('qov').classList.remove('open')};
-  sh.appendChild(ok);sh.appendChild(cn);$('qov').classList.add('open');
-}
-function simIn(k){
-  if(k==='claim'){sim.claimed=true;simDraw();toast('✋ استلمت التذكرة (تجربة)')}
-  else if(k==='close'){toast('🔒 تجربة: تنرسل نسخة للوق ولصاحب التذكرة وللإداري ثم تنحذف');simReset()}
-  else if(k==='add')toast('➕ تجربة: تطلع قائمة تختار منها العضو');
-  else if(k==='remove')toast('➖ تجربة: تطلع قائمة تختار منها العضو');
-  else toast('🔔 تجربة: ينمنشن رتب الإدارة اللي حددتها');
-}
-
-/* ---------- الإرسال ---------- */
-function fillSel(id,list,curv,empty){
-  var s=$(id);s.textContent='';
-  if(empty){var o=document.createElement('option');o.value='0';o.textContent=empty;s.appendChild(o)}
-  list.forEach(function(x){var o=document.createElement('option');o.value=x.id;o.textContent=x.name;s.appendChild(o)});
-  if(curv)s.value=curv;
-}
-fillSel('sel_ch',S.channels,'',null);
-fillSel('sel_cat',S.categories,S.category_id,'بدون كاتيقوري');
-fillSel('sel_log',S.channels,S.log_channel_id,'بدون لوق');
-$('max_open').value=S.max_open;
-$('sendb').onclick=function(){
-  var ch=$('sel_ch').value;if(!ch){toast('اختر الروم أول');return}
-  var b=this;b.disabled=true;
-  post(SAVE,fullPayload()).then(function(r){
-    if(!r.ok){msg('err',r.error);window.scrollTo(0,0);b.disabled=false;return}
-    return post(SEND,{channel_id:ch,category_id:$('sel_cat').value,log_channel_id:$('sel_log').value,max_open:$('max_open').value}).then(function(r2){
-      b.disabled=false;msg(r2.ok?'ok':'err',r2.ok?r2.message:r2.error);window.scrollTo(0,0)})});
-};
-
-renderBtns();renderInside();renderRoles();imgPrev();go(1);
-})();
-</script>
-"""
-
-
-# ====================== التطبيق ======================
-def create_app(bot) -> FastAPI:
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.bot = bot
-    app.add_middleware(
-        SessionMiddleware, secret_key=SESSION_SECRET,
-        same_site="lax", https_only=True, max_age=86400,
-    )
-
-    # ---------- الصفحة الأولى ----------
-    @app.get("/")
-    async def home(request: Request):
-        if get_session(request):
-            return RedirectResponse("/dashboard")
-        return HTMLResponse(LANDING, headers={"Cache-Control": "no-store"})
-
-    @app.get("/login")
-    async def login(request: Request):
-        state = secrets.token_urlsafe(24)
-        request.session["state"] = state
-        q = urlencode({
-            "client_id": CLIENT_ID, "response_type": "code",
-            "redirect_uri": REDIRECT_URI, "scope": "identify guilds",
-            "state": state, "prompt": "none",
-        })
-        return RedirectResponse(f"https://discord.com/oauth2/authorize?{q}")
-
-    @app.get("/callback")
-    async def callback(request: Request, code: str = "", state: str = ""):
-        expected = request.session.pop("state", None)
-        if not code or not expected or not secrets.compare_digest(state.encode(), expected.encode()):
-            return RedirectResponse("/")
-        async with httpx.AsyncClient(timeout=10) as http:
-            r = await http.post(f"{API}/oauth2/token", data={
-                "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
-                "grant_type": "authorization_code", "code": code,
-                "redirect_uri": REDIRECT_URI,
+            out.append({
+                "id": bid, "label": label,
+                "emoji": str(b.get("emoji") or ""),
+                "style": b.get("style") if b.get("style") in STY else "primary",
+                "survey": [str(q)[:45] for q in sv][:5] if isinstance(sv, list) else [],
             })
-            if r.status_code != 200:
-                return page("خطأ", '<div class="wrap"><div class="card err">فشل تسجيل الدخول، جرب مرة ثانية.</div>'
-                                   '<a class="btn" href="/">رجوع</a></div>', 400)
-            h = {"Authorization": f"Bearer {r.json()['access_token']}"}
-            ur = await http.get(f"{API}/users/@me", headers=h)
-            gr = await http.get(f"{API}/users/@me/guilds", headers=h)
-        if ur.status_code != 200 or gr.status_code != 200:
-            return RedirectResponse("/")
+        if out:
+            base["panel_buttons"] = out
 
-        u = ur.json()
-        guilds = {
-            g["id"]: {"name": g["name"], "icon": g.get("icon")}
-            for g in gr.json()
-            if g.get("owner") or int(g.get("permissions", 0)) & 0x28
-        }
-        sid = secrets.token_urlsafe(32)
-        SESSIONS[sid] = {
-            "uid": int(u["id"]),
-            "user": u.get("global_name") or u["username"],
-            "username": u["username"],
-            "avatar": avatar_url(u),
-            "accent": u.get("accent_color"),
-            "guilds": guilds,
-            "csrf": secrets.token_urlsafe(24),
-        }
-        request.session["sid"] = sid
-        return RedirectResponse("/dashboard")
+    ins = data.get("inside")
+    if isinstance(ins, dict):
+        for kind, cur in base["inside"].items():
+            o = ins.get(kind)
+            if isinstance(o, dict):
+                for k in ("label", "emoji", "style", "on"):
+                    if k in o:
+                        cur[k] = o[k]
+            if cur["style"] not in STY:
+                cur["style"] = "secondary"
+    base["inside"]["claim"]["on"] = True
+    base["inside"]["close"]["on"] = True
+    return base
 
-    @app.post("/logout")
-    async def logout(request: Request, csrf: str = Form("")):
-        sess = get_session(request)
-        if sess and csrf_ok(sess, csrf):
-            SESSIONS.pop(request.session.pop("sid", ""), None)
-        return RedirectResponse("/", status_code=303)
 
-    # ---------- بعد الدخول: صفحة فاضية ----------
-    @app.get("/dashboard")
-    async def dashboard(request: Request):
-        sess = get_session(request)
-        if not sess:
-            return RedirectResponse("/")
-        return app_page(sess, "لوحة التحكم", "")
+def normalize_wl(kind: str, data) -> dict:
+    base = copy.deepcopy(DEFAULT_WL[kind])
+    if not isinstance(data, dict):
+        return base
+    base["enabled"] = bool(data.get("enabled", base["enabled"]))
+    base["channel_id"] = _int(data.get("channel_id"))
+    if isinstance(data.get("image"), str):
+        base["image"] = data["image"][:500]
+    if isinstance(data.get("message"), str):
+        base["message"] = data["message"][:1500]
+    n = data.get("numbering")
+    if isinstance(n, dict):
+        base["numbering"]["on"] = bool(n.get("on", base["numbering"]["on"]))
+        if isinstance(n.get("text"), str):
+            base["numbering"]["text"] = n["text"].strip()[:200]
+        if n.get("format") in NUM_FMT:
+            base["numbering"]["format"] = n["format"]
+    p = data.get("panel")
+    if isinstance(p, dict):
+        for k, lim in (("title", 256), ("description", 2000), ("footer", 200)):
+            if isinstance(p.get(k), str):
+                base["panel"][k] = p[k].strip()[:lim]
+        if isinstance(p.get("color"), str) and HEX.fullmatch(p["color"]):
+            base["panel"]["color"] = p["color"]
+        base["panel"]["thumbnail"] = bool(p.get("thumbnail", base["panel"]["thumbnail"]))
+        base["panel"]["timestamp"] = bool(p.get("timestamp", base["panel"]["timestamp"]))
+    return base
 
-    # ---------- قريباً ----------
-    @app.get("/soon/{name}")
-    async def soon(request: Request, name: str):
-        sess = get_session(request)
-        if not sess:
-            return RedirectResponse("/")
-        title = {"commands": "الأوامر", "protection": "حماية السيرفر"}.get(name)
-        if not title:
-            return RedirectResponse("/dashboard")
-        return app_page(sess, title, f'<div class="soon"><h2>SOON</h2><b>قسم {e(title)}</b>'
-                                     '<span class="muted">قريباً إن شاء الله 🔥</span></div>')
 
-    # ---------- حسابي ----------
-    @app.get("/account")
-    async def account(request: Request):
-        sess = get_session(request)
-        if not sess:
-            return RedirectResponse("/")
-        db = request.app.state.bot.db
-        mine = await db.get_rating(sess["uid"])
-        avg, cnt = await db.rating_stats()
-        created = datetime.fromtimestamp(
-            ((sess["uid"] >> 22) + 1420070400000) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-        accent = f"#{sess['accent']:06x}" if sess.get("accent") else "#a30d26"
-        stars = "".join(
-            f'<button type="button" class="star{" on" if mine >= n else ""}" data-v="{n}">★</button>'
-            for n in range(1, 7))
-        avg_txt = (f"⭐ {avg:.1f} من 6 • {cnt} تقييم" if cnt else "كن أول من يقيّم البوت ✨")
-        notice = flash_html(sess)
-        body = f"""
-        <section class="acc">
-          <div class="idc" style="--a:{accent}">
-            <div class="bn"></div>
-            <div class="av"><img src="{e(sess['avatar'])}" alt=""></div>
-            <h2>{e(sess['user'])}</h2>
-            <div class="un">@{e(sess['username'])}</div>
-            <div class="stats">
-              <div><b>{len(sess['guilds'])}</b><span>سيرفر تديره</span></div>
-              <div><b>{created}</b><span>إنشاء الحساب</span></div>
-              <div><b>{str(sess['uid'])[-6:]}</b><span>آخر أرقام ID</span></div>
-            </div>
-          </div>
-          <div class="hint">اسحب للأسفل ⌄</div>
-        </section>
-        <section id="rate">
-          {notice}
-          <div class="card">
-            <h3 style="text-align:center">⭐ قيّم البوت</h3>
-            <div class="avg">{avg_txt}</div>
-            <form method="post" action="/rate">
-              <input type="hidden" name="csrf" value="{e(sess['csrf'])}">
-              <input type="hidden" name="stars" id="sv" value="{mine}">
-              <div class="stars">{stars}</div>
-              <button class="btn wide" type="submit">إرسال التقييم</button>
-            </form>
-          </div>
-          <form method="post" action="/logout">
-            <input type="hidden" name="csrf" value="{e(sess['csrf'])}">
-            <button class="btn out" type="submit">🚪 تسجيل الخروج</button>
-          </form>
-        </section>
-        <script>(function(){{var s=document.querySelectorAll('.star'),i=document.getElementById('sv');
-        s.forEach(function(b){{b.onclick=function(){{var v=+b.getAttribute('data-v');i.value=v;
-        s.forEach(function(x){{x.classList.toggle('on',+x.getAttribute('data-v')<=v)}})}}}})}})();</script>"""
-        return app_page(sess, "حسابي", body)
+class Database:
+    def __init__(self, path: str = DB_PATH):
+        self.path = path
+        self.conn: aiosqlite.Connection | None = None
 
-    @app.post("/rate")
-    async def rate(request: Request, csrf: str = Form(""), stars: str = Form("0")):
-        sess = get_session(request)
-        if not sess:
-            return RedirectResponse("/", status_code=303)
-        if csrf_ok(sess, csrf) and stars.isdigit() and 1 <= int(stars) <= 6:
-            await request.app.state.bot.db.set_rating(sess["uid"], int(stars))
-            sess["flash"] = ("ok", "شكراً على تقييمك 💛")
-        else:
-            sess["flash"] = ("err", "اختر عدد النجوم أول.")
-        return RedirectResponse("/account#rate", status_code=303)
+    async def connect(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.conn = await aiosqlite.connect(self.path)
+        self.conn.row_factory = aiosqlite.Row
+        await self.conn.execute("PRAGMA journal_mode=WAL")
+        await self.conn.executescript(SCHEMA)
+        for m in MIGRATIONS:
+            try:
+                await self.conn.execute(m)
+            except aiosqlite.OperationalError:
+                pass
+        await self.conn.commit()
 
-    # ---------- التكت: اختيار السيرفر ----------
-    def guard(request: Request, gid: int):
-        sess = get_session(request)
-        if not sess:
-            return None, None, RedirectResponse("/")
-        guild = request.app.state.bot.get_guild(gid)
-        if str(gid) not in sess["guilds"] or guild is None:
-            return None, None, app_page(
-                sess, "ممنوع", '<div class="card err">ما عندك صلاحية على هذا السيرفر.</div>'
-                               '<a class="btn" href="/tickets">رجوع</a>', 403)
-        return sess, guild, None
+    async def close(self):
+        if self.conn:
+            await self.conn.close()
 
-    def jguard(request: Request, gid: int):
-        sess = get_session(request)
-        if not sess:
-            return None, None, jerr("انتهت الجلسة، سجّل دخول من جديد.", 401)
-        guild = request.app.state.bot.get_guild(gid)
-        if str(gid) not in sess["guilds"] or guild is None:
-            return None, None, jerr("ما عندك صلاحية على هذا السيرفر.", 403)
-        if not csrf_ok(sess, request.headers.get("x-csrf", "")):
-            return None, None, jerr("انتهت الجلسة، حدّث الصفحة.", 403)
-        return sess, guild, None
+    # ---------- إعدادات التكت ----------
+    async def get_ticket_settings(self, guild_id: int) -> dict:
+        cur = await self.conn.execute(
+            "SELECT data FROM ticket_settings WHERE guild_id = ?", (guild_id,))
+        row = await cur.fetchone()
+        data = {}
+        if row:
+            try:
+                data = json.loads(row["data"])
+            except ValueError:
+                data = {}
+        return normalize(data if isinstance(data, dict) else {})
 
-    @app.get("/tickets")
-    async def tickets_list(request: Request):
-        sess = get_session(request)
-        if not sess:
-            return RedirectResponse("/")
-        bot = request.app.state.bot
-        rows = ""
-        for gid, g in sess["guilds"].items():
-            if g["icon"]:
-                img = f'<img class="gi" src="https://cdn.discordapp.com/icons/{gid}/{e(g["icon"])}.png?size=64" alt="">'
-            else:
-                img = f'<div class="gi ph">{e(g["name"][:1])}</div>'
-            if bot.get_guild(int(gid)):
-                act = f'<a class="btn sm" href="/tickets/{gid}">تعديل</a>'
-            else:
-                q = urlencode({"client_id": CLIENT_ID, "scope": "bot applications.commands",
-                               "permissions": BOT_PERMS, "guild_id": gid,
-                               "disable_guild_select": "true"})
-                act = f'<a class="btn sm alt" href="https://discord.com/oauth2/authorize?{q}">إضافة البوت</a>'
-            rows += f'<div class="card row g">{img}<b class="gn">{e(g["name"])}</b>{act}</div>'
-        if not rows:
-            rows = '<div class="card muted">ما لقيت سيرفرات تملك فيها صلاحية Manage Server.</div>'
-        return app_page(sess, "التكت", f'<div class="row"><h1>🎫 التكت</h1></div>'
-                                       f'<p class="muted">اختر السيرفر اللي تبي تعدّل تكته</p>{rows}')
+    async def set_ticket_settings(self, guild_id: int, data: dict):
+        await self.conn.execute(
+            "INSERT INTO ticket_settings (guild_id, data) VALUES (?, ?) "
+            "ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data",
+            (guild_id, json.dumps(data, ensure_ascii=False)))
+        await self.conn.commit()
 
-    # ---------- التكت: صفحة الأقسام ----------
-    @app.get("/tickets/{gid}")
-    async def tickets_edit(request: Request, gid: int):
-        sess, guild, deny = guard(request, gid)
-        if deny:
-            return deny
-        s = await request.app.state.bot.db.get_ticket_settings(gid)
-        init = {
-            "gid": str(gid), "csrf": sess["csrf"],
-            "title": s["title"], "description": s["description"], "color": s["color"],
-            "image": s["image"],
-            "panel_buttons": s["panel_buttons"], "inside": s["inside"],
-            "info": s["info"], "info_default": DEFAULT_TICKET["info"],
-            "support_roles": [str(r) for r in s["support_roles"]],
-            "max_open": s["max_open"],
-            "category_id": str(s["category_id"]), "log_channel_id": str(s["log_channel_id"]),
-            "roles": [{"id": str(r.id), "name": r.name}
-                      for r in reversed(guild.roles) if not r.is_default() and not r.managed][:80],
-            "channels": [{"id": str(c.id), "name": f"# {c.name}"} for c in guild.text_channels][:100],
-            "categories": [{"id": str(c.id), "name": c.name} for c in guild.categories][:100],
-        }
-        body = fill(EDITOR, GNAME=e(sess["guilds"][str(gid)]["name"]),
-                    INIT=json_for_script(init))
-        return app_page(sess, "تعديل التكت", body)
+    # ---------- الترحيب والمغادرة ----------
+    async def get_wl_settings(self, guild_id: int, kind: str) -> dict:
+        cur = await self.conn.execute(
+            "SELECT data FROM wl_settings WHERE guild_id = ? AND kind = ?",
+            (guild_id, kind))
+        row = await cur.fetchone()
+        data = {}
+        if row:
+            try:
+                data = json.loads(row["data"])
+            except ValueError:
+                data = {}
+        return normalize_wl(kind, data)
 
-    @app.post("/tickets/{gid}/save")
-    async def tickets_save(request: Request, gid: int):
-        sess, guild, deny = jguard(request, gid)
-        if deny:
-            return deny
-        data = await read_json(request)
-        if data is None:
-            return jerr("بيانات غير صحيحة.")
-        db = request.app.state.bot.db
-        old = await db.get_ticket_settings(gid)
-        new, err = sanitize(old, data, guild)
-        if err:
-            return jerr(err)
-        await db.set_ticket_settings(gid, new)
-        return JSONResponse({"ok": True})
+    async def set_wl_settings(self, guild_id: int, kind: str, data: dict):
+        await self.conn.execute(
+            "INSERT INTO wl_settings (guild_id, kind, data) VALUES (?, ?, ?) "
+            "ON CONFLICT(guild_id, kind) DO UPDATE SET data = excluded.data",
+            (guild_id, kind, json.dumps(data, ensure_ascii=False)))
+        await self.conn.commit()
 
-    @app.post("/tickets/{gid}/image")
-    async def tickets_image(request: Request, gid: int,
-                            image_url: str = Form(""), remove_image: str = Form(""),
-                            image_file: UploadFile | None = File(None)):
-        sess, guild, deny = jguard(request, gid)
-        if deny:
-            return deny
-        db = request.app.state.bot.db
-        old = await db.get_ticket_settings(gid)
-        try:
-            image = await handle_image(old["image"], image_url, bool(remove_image), image_file)
-        except ValueError as ex:
-            return jerr(str(ex))
-        old["image"] = image
-        await db.set_ticket_settings(gid, old)
-        return JSONResponse({"ok": True, "image": image})
+    async def set_member_number(self, guild_id: int, user_id: int, number: int):
+        await self.conn.execute(
+            "INSERT INTO member_numbers (guild_id, user_id, number) VALUES (?, ?, ?) "
+            "ON CONFLICT(guild_id, user_id) DO UPDATE SET number = excluded.number",
+            (guild_id, user_id, number))
+        await self.conn.commit()
 
-    @app.post("/tickets/{gid}/send")
-    async def tickets_send(request: Request, gid: int):
-        sess, guild, deny = jguard(request, gid)
-        if deny:
-            return deny
-        d = await read_json(request)
-        if d is None:
-            return jerr("بيانات غير صحيحة.")
-        ch_id = str(d.get("channel_id", ""))
-        channel = guild.get_channel(int(ch_id)) if ch_id.isdigit() else None
-        if not isinstance(channel, discord.TextChannel):
-            return jerr("اختر روم نصي صحيح.")
+    async def get_member_number(self, guild_id: int, user_id: int) -> int | None:
+        cur = await self.conn.execute(
+            "SELECT number FROM member_numbers WHERE guild_id = ? AND user_id = ?",
+            (guild_id, user_id))
+        row = await cur.fetchone()
+        return row["number"] if row else None
 
-        def pick(v, valid):
-            v = str(v)
-            return int(v) if v.isdigit() and int(v) in valid else 0
+    # ---------- التذاكر ----------
+    async def next_ticket_number(self, guild_id: int) -> int:
+        cur = await self.conn.execute(
+            "SELECT COALESCE(MAX(number), 0) + 1 FROM tickets WHERE guild_id = ?",
+            (guild_id,))
+        return (await cur.fetchone())[0]
 
-        db = request.app.state.bot.db
-        s = await db.get_ticket_settings(gid)
-        if not s["support_roles"]:
-            return jerr("حدد رتب الإدارة أول (القسم 6).")
-        s["category_id"] = pick(d.get("category_id"), {c.id for c in guild.categories})
-        s["log_channel_id"] = pick(d.get("log_channel_id"), {c.id for c in guild.text_channels})
-        mo = str(d.get("max_open", "1"))
-        s["max_open"] = max(1, min(5, int(mo) if mo.isdigit() else 1))
-        await db.set_ticket_settings(gid, s)
+    async def create_ticket(self, guild_id: int, channel_id: int, user_id: int,
+                            number: int, ttype: str) -> int:
+        cur = await self.conn.execute(
+            "INSERT INTO tickets (guild_id, channel_id, user_id, number, ttype) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (guild_id, channel_id, user_id, number, ttype))
+        await self.conn.commit()
+        return cur.lastrowid
 
-        cog = request.app.state.bot.get_cog("Tickets")
-        if cog is None:
-            return jerr("ملف cogs/tickets.py غير مرفوع أو ما اشتغل.")
-        err = await cog.send_panel(channel, s)
-        if err:
-            return jerr(err)
-        return JSONResponse({"ok": True, "message": f"✅ تم إرسال التكت في #{channel.name}"})
+    async def get_ticket(self, channel_id: int) -> dict | None:
+        cur = await self.conn.execute(
+            "SELECT * FROM tickets WHERE channel_id = ?", (channel_id,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
 
-    # ---------- الصور المرفوعة ----------
-    @app.get("/uploads/{name}")
-    async def uploads(name: str):
-        if not re.fullmatch(r"[a-f0-9]{32}\.(png|jpg|gif|webp)", name):
-            return Response(status_code=404)
-        p = UPLOAD_DIR / name
-        if not p.is_file():
-            return Response(status_code=404)
-        return FileResponse(p, headers={"X-Content-Type-Options": "nosniff",
-                                        "Cache-Control": "public, max-age=86400"})
+    async def get_open_tickets(self, guild_id: int, user_id: int) -> list[dict]:
+        cur = await self.conn.execute(
+            "SELECT * FROM tickets WHERE guild_id = ? AND user_id = ? AND status = 'open'",
+            (guild_id, user_id))
+        return [dict(r) for r in await cur.fetchall()]
 
-    return app
+    async def close_ticket(self, channel_id: int, closed_by: int | None = None):
+        await self.conn.execute(
+            "UPDATE tickets SET status = 'closed', closed_by = ? WHERE channel_id = ?",
+            (closed_by, channel_id))
+        await self.conn.commit()
+
+    async def claim_ticket(self, channel_id: int, user_id: int):
+        await self.conn.execute(
+            "UPDATE tickets SET claimed_by = ? WHERE channel_id = ?", (user_id, channel_id))
+        await self.conn.commit()
+
+    # ---------- تقييم البوت ----------
+    async def set_rating(self, user_id: int, stars: int):
+        await self.conn.execute(
+            "INSERT INTO bot_ratings (user_id, stars) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET stars = excluded.stars, "
+            "updated_at = CURRENT_TIMESTAMP",
+            (user_id, stars))
+        await self.conn.commit()
+
+    async def get_rating(self, user_id: int) -> int:
+        cur = await self.conn.execute(
+            "SELECT stars FROM bot_ratings WHERE user_id = ?", (user_id,))
+        row = await cur.fetchone()
+        return row["stars"] if row else 0
+
+    async def rating_stats(self) -> tuple[float, int]:
+        cur = await self.conn.execute("SELECT AVG(stars), COUNT(*) FROM bot_ratings")
+        avg, cnt = await cur.fetchone()
+        return (avg or 0.0, cnt or 0)
