@@ -26,6 +26,18 @@ CREATE TABLE IF NOT EXISTS bot_ratings (
     stars INTEGER NOT NULL,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS wl_settings (
+    guild_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (guild_id, kind)
+);
+CREATE TABLE IF NOT EXISTS member_numbers (
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
 """
 
 MIGRATIONS = [
@@ -36,6 +48,8 @@ MIGRATIONS = [
 ]
 
 STY = {"primary", "secondary", "success", "danger"}
+NUM_FMT = {"plain", "hash", "arabic"}
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 DEFAULT_TICKET = {
     "title": "الدعم الفني",
@@ -67,6 +81,37 @@ DEFAULT_TICKET = {
     },
 }
 
+DEFAULT_WL = {
+    "welcome": {
+        "enabled": False,
+        "channel_id": 0,
+        "image": "",
+        "message": "يا هلا ومرحبا {user} في {server} 🌹",
+        "numbering": {"on": True, "text": "أنت العضو رقم {number} في السيرفر 🎉",
+                      "format": "plain"},
+        "panel": {
+            "title": "🎉 عضو جديد",
+            "description": "حيّاك الله يا {user}\nنورتنا في **{server}**",
+            "color": "#B3121B", "thumbnail": True,
+            "footer": "{server}", "timestamp": True,
+        },
+    },
+    "leave": {
+        "enabled": False,
+        "channel_id": 0,
+        "image": "",
+        "message": "",
+        "numbering": {"on": True, "text": "العضو رقم {number} هو اللي طلع من السيرفر 💔",
+                      "format": "plain"},
+        "panel": {
+            "title": "👋 عضو غادر",
+            "description": "غادرنا **{name}**، نتمنى له التوفيق 🤍",
+            "color": "#7C0B20", "thumbnail": True,
+            "footer": "{server}", "timestamp": True,
+        },
+    },
+}
+
 
 def _int(v, default=0) -> int:
     try:
@@ -80,7 +125,7 @@ def normalize(data: dict) -> dict:
     for k in ("title", "description", "image", "info"):
         if isinstance(data.get(k), str) and (data[k] or k in ("description", "image")):
             base[k] = data[k]
-    if isinstance(data.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", data["color"]):
+    if isinstance(data.get("color"), str) and HEX.fullmatch(data["color"]):
         base["color"] = data["color"]
     base["category_id"] = _int(data.get("category_id"))
     base["log_channel_id"] = _int(data.get("log_channel_id"))
@@ -121,6 +166,35 @@ def normalize(data: dict) -> dict:
                 cur["style"] = "secondary"
     base["inside"]["claim"]["on"] = True
     base["inside"]["close"]["on"] = True
+    return base
+
+
+def normalize_wl(kind: str, data) -> dict:
+    base = copy.deepcopy(DEFAULT_WL[kind])
+    if not isinstance(data, dict):
+        return base
+    base["enabled"] = bool(data.get("enabled", base["enabled"]))
+    base["channel_id"] = _int(data.get("channel_id"))
+    if isinstance(data.get("image"), str):
+        base["image"] = data["image"][:500]
+    if isinstance(data.get("message"), str):
+        base["message"] = data["message"][:1500]
+    n = data.get("numbering")
+    if isinstance(n, dict):
+        base["numbering"]["on"] = bool(n.get("on", base["numbering"]["on"]))
+        if isinstance(n.get("text"), str):
+            base["numbering"]["text"] = n["text"].strip()[:200]
+        if n.get("format") in NUM_FMT:
+            base["numbering"]["format"] = n["format"]
+    p = data.get("panel")
+    if isinstance(p, dict):
+        for k, lim in (("title", 256), ("description", 2000), ("footer", 200)):
+            if isinstance(p.get(k), str):
+                base["panel"][k] = p[k].strip()[:lim]
+        if isinstance(p.get("color"), str) and HEX.fullmatch(p["color"]):
+            base["panel"]["color"] = p["color"]
+        base["panel"]["thumbnail"] = bool(p.get("thumbnail", base["panel"]["thumbnail"]))
+        base["panel"]["timestamp"] = bool(p.get("timestamp", base["panel"]["timestamp"]))
     return base
 
 
@@ -165,6 +239,41 @@ class Database:
             "ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data",
             (guild_id, json.dumps(data, ensure_ascii=False)))
         await self.conn.commit()
+
+    # ---------- الترحيب والمغادرة ----------
+    async def get_wl_settings(self, guild_id: int, kind: str) -> dict:
+        cur = await self.conn.execute(
+            "SELECT data FROM wl_settings WHERE guild_id = ? AND kind = ?",
+            (guild_id, kind))
+        row = await cur.fetchone()
+        data = {}
+        if row:
+            try:
+                data = json.loads(row["data"])
+            except ValueError:
+                data = {}
+        return normalize_wl(kind, data)
+
+    async def set_wl_settings(self, guild_id: int, kind: str, data: dict):
+        await self.conn.execute(
+            "INSERT INTO wl_settings (guild_id, kind, data) VALUES (?, ?, ?) "
+            "ON CONFLICT(guild_id, kind) DO UPDATE SET data = excluded.data",
+            (guild_id, kind, json.dumps(data, ensure_ascii=False)))
+        await self.conn.commit()
+
+    async def set_member_number(self, guild_id: int, user_id: int, number: int):
+        await self.conn.execute(
+            "INSERT INTO member_numbers (guild_id, user_id, number) VALUES (?, ?, ?) "
+            "ON CONFLICT(guild_id, user_id) DO UPDATE SET number = excluded.number",
+            (guild_id, user_id, number))
+        await self.conn.commit()
+
+    async def get_member_number(self, guild_id: int, user_id: int) -> int | None:
+        cur = await self.conn.execute(
+            "SELECT number FROM member_numbers WHERE guild_id = ? AND user_id = ?",
+            (guild_id, user_id))
+        row = await cur.fetchone()
+        return row["number"] if row else None
 
     # ---------- التذاكر ----------
     async def next_ticket_number(self, guild_id: int) -> int:
