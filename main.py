@@ -21,6 +21,7 @@ PORT = int(os.getenv("SERVER_PORT") or os.getenv("PORT") or "25684")
 
 intents = discord.Intents.default()
 intents.members = True
+intents.message_content = True
 
 
 class MyBot(commands.Bot):
@@ -44,7 +45,6 @@ class MyBot(commands.Bot):
                     log.info(f"تم تحميل: {file.name}")
                 except Exception:
                     log.exception(f"فشل تحميل: {file.name}")
-        # لا مزامنة تلقائية: الأوامر تتزامن من لوحة التحكم (قسم الأوامر)
 
     async def on_ready(self):
         log.info(f"البوت اشتغل: {self.user} ({self.user.id})")
