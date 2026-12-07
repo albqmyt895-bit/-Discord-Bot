@@ -46,8 +46,23 @@ class MyBot(commands.Bot):
                 except Exception:
                     log.exception(f"فشل تحميل: {file.name}")
 
+        # مسح الأوامر القديمة من ديسكورد (احذف هذا الجزء بعد ما تشتغل مرة وحدة)
+        try:
+            self.tree.clear_commands(guild=None)
+            await self.tree.sync()
+            log.info("تم مسح الأوامر العامة")
+        except discord.HTTPException:
+            log.exception("فشل مسح الأوامر العامة")
+
     async def on_ready(self):
         log.info(f"البوت اشتغل: {self.user} ({self.user.id})")
+        for g in self.guilds:
+            try:
+                self.tree.clear_commands(guild=g)
+                await self.tree.sync(guild=g)
+                log.info(f"تم مسح أوامر السيرفر: {g.name}")
+            except discord.HTTPException:
+                log.exception(f"فشل مسح أوامر {g.name}")
 
     async def close(self):
         await self.db.close()
