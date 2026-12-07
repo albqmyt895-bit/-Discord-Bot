@@ -93,6 +93,7 @@ h3{margin:0 0 8px;font-size:17px;color:#e8cf9a}
 .wrap{max-width:720px;margin:0 auto;padding:18px 16px 70px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
 .muted{color:#b8a98e;font-size:13px}
+.lbl{font-weight:800;color:#e8cf9a;font-size:18px;margin:6px 0 10px}
 .btn{display:inline-block;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#fff;border:1px solid #d9b66f;border-radius:12px;padding:13px 22px;font:inherit;font-weight:800;cursor:pointer;text-align:center;box-shadow:0 0 24px #9b102633}
 .btn.alt{background:#ffffff0a;color:#e8cf9a;border:1px solid #c8a45d55;box-shadow:none}
 .btn.sm{padding:9px 15px;font-size:14px}
@@ -107,12 +108,28 @@ h3{margin:0 0 8px;font-size:17px;color:#e8cf9a}
 .menu h3{margin:0;padding:16px 18px;background:linear-gradient(110deg,#7c0b20,#3b0711);color:#e8cf9a;font-size:20px;border-bottom:1px solid #c8a45d55}
 .menu a,.menu button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:16px 18px;border:0;border-top:1px solid #c8a45d1f;background:none;color:inherit;font:inherit;font-size:17px;cursor:pointer;text-align:right}
 .menu a:active,.menu button:active{background:#a30d2633}
+.menu .cf{background:linear-gradient(110deg,#7c0b20,#3b0711);color:#fff;justify-content:center;font-weight:800;font-size:16px;border-top:1px solid #c8a45d55}
 .card{background:linear-gradient(145deg,#ffffff0b,#ffffff03);border:1px solid #c8a45d33;border-radius:18px;padding:16px;margin-bottom:14px}
 .card.err{background:#2a0508;border-color:#a30d26}
+.card.empty{text-align:center;color:#b8a98e;padding:36px 16px;border-style:dashed}
 .gi{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:none}
 .gi.ph{background:#c8a45d;color:#080808;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
 .g .gn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srv{display:flex;align-items:center;gap:14px}
+.srv img,.srv .ph{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid #c8a45d;flex:none}
+.srv .ph{background:#c8a45d;color:#080808;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:30px}
+.srv b{font-size:20px;color:#fff2cf}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.sc{text-align:center;margin:0}.sc b{display:block;font-size:28px;color:#e8cf9a}.sc span{font-size:13px;color:#b8a98e}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #c8a45d1f}
+.kv:first-child{border-top:0}.kv span{color:#b8a98e}.kv b{color:#f3ead7;text-align:left}
 """
+
+MENU_JS = ("<script>(function(){var b=document.getElementById('hb'),m=document.getElementById('menu'),"
+           "l=document.getElementById('lo'),f=document.getElementById('lof');"
+           "b.onclick=function(v){v.stopPropagation();m.classList.toggle('open');f.style.display='none'};"
+           "l.onclick=function(v){v.stopPropagation();f.style.display=f.style.display==='block'?'none':'block'};"
+           "document.addEventListener('click',function(v){if(!m.contains(v.target)){m.classList.remove('open');f.style.display='none'}})})();</script>")
 
 
 def page(title: str, body: str, status: int = 200) -> HTMLResponse:
@@ -123,18 +140,15 @@ def page(title: str, body: str, status: int = 200) -> HTMLResponse:
     return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-MENU_JS = ("<script>(function(){var b=document.getElementById('hb'),m=document.getElementById('menu');"
-           "b.onclick=function(v){v.stopPropagation();m.classList.toggle('open')};"
-           "document.addEventListener('click',function(v){if(!m.contains(v.target))m.classList.remove('open')})})();</script>")
-
-
 def app_page(sess: dict, title: str, body: str, status: int = 200) -> HTMLResponse:
     top = (f'<header class="top"><button class="hb" id="hb" aria-label="القائمة"><i></i><i></i><i></i></button>'
            f'<div class="chip"><img src="{e(sess["avatar"])}" alt=""><span>{e(sess["user"])}</span></div></header>'
-           f'<nav class="menu" id="menu"><h3>الأقسام</h3>'
-           f'<a href="/servers"><span>🌐 السيرفرات</span></a>'
-           f'<form method="post" action="/logout"><input type="hidden" name="csrf" value="{e(sess["csrf"])}">'
-           f'<button type="submit"><span>🚪 تسجيل الخروج</span></button></form></nav>')
+           f'<nav class="menu" id="menu"><h3>القائمة</h3>'
+           f'<a href="/server"><span>🏰 سيرفري</span></a>'
+           f'<button type="button" id="lo"><span>🚪 تسجيل الخروج</span></button>'
+           f'<form method="post" action="/logout" id="lof" style="display:none">'
+           f'<input type="hidden" name="csrf" value="{e(sess["csrf"])}">'
+           f'<button type="submit" class="cf">⚠️ متأكد من تسجيل الخروج</button></form></nav>')
     return page(title, f'{top}<main class="wrap">{body}</main>{MENU_JS}', status)
 
 
@@ -158,6 +172,18 @@ def create_app(bot) -> FastAPI:
     app.state.bot = bot
     app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET,
                        same_site="lax", https_only=True, max_age=86400)
+
+    def guard(request: Request, gid: int):
+        sess = get_session(request)
+        if not sess:
+            return None, None, RedirectResponse("/")
+        guild = request.app.state.bot.get_guild(gid)
+        if str(gid) not in sess["guilds"] or guild is None:
+            return sess, None, app_page(
+                sess, "ممنوع", '<div class="card err">ما عندك صلاحية على هذا السيرفر.</div>'
+                               '<a class="btn" href="/servers">رجوع</a>', 403)
+        sess["gid"] = gid
+        return sess, guild, None
 
     # ---------- الصفحة الأولى ----------
     @app.get("/")
@@ -199,7 +225,7 @@ def create_app(bot) -> FastAPI:
         sid = secrets.token_urlsafe(32)
         SESSIONS[sid] = {"uid": int(u["id"]), "user": u.get("global_name") or u["username"],
                          "avatar": avatar_url(u), "guilds": guilds,
-                         "csrf": secrets.token_urlsafe(24)}
+                         "csrf": secrets.token_urlsafe(24), "gid": None}
         request.session["sid"] = sid
         return RedirectResponse("/servers")
 
@@ -237,18 +263,60 @@ def create_app(bot) -> FastAPI:
                         '<div class="row"><h1>🌐 سيرفراتك</h1></div>'
                         f'<p class="muted">اختر السيرفر اللي تبي تديره</p>{rows}')
 
-    # ---------- صفحة السيرفر (فاضية) ----------
+    # ---------- صفحة السيرفر: الأقسام ----------
     @app.get("/g/{gid}")
     async def guild_page(request: Request, gid: int):
+        sess, guild, deny = guard(request, gid)
+        if deny:
+            return deny
+        return app_page(sess, guild.name,
+                        f'<div class="row"><h1>{e(guild.name)}</h1>'
+                        '<a class="btn alt sm" href="/servers">رجوع</a></div>'
+                        '<div class="lbl">الأقسام</div>'
+                        '<div class="card empty">📭 ما فيه أقسام للحين</div>')
+
+    # ---------- سيرفري: معلومات السيرفر ----------
+    @app.get("/server")
+    async def my_server(request: Request):
         sess = get_session(request)
         if not sess:
             return RedirectResponse("/")
-        guild = request.app.state.bot.get_guild(gid)
-        if str(gid) not in sess["guilds"] or guild is None:
-            return app_page(sess, "ممنوع", '<div class="card err">ما عندك صلاحية على هذا السيرفر.</div>'
-                                           '<a class="btn" href="/servers">رجوع</a>', 403)
-        return app_page(sess, guild.name,
-                        f'<div class="row"><h1>{e(guild.name)}</h1>'
-                        '<a class="btn alt sm" href="/servers">رجوع</a></div>')
+        gid = sess.get("gid")
+        if not gid:
+            return RedirectResponse("/servers")
+        sess, guild, deny = guard(request, gid)
+        if deny:
+            return deny
+
+        total = guild.member_count or len(guild.members)
+        bots = sum(1 for m in guild.members if m.bot)
+        humans = max(total - bots, 0)
+        owner = guild.owner or guild.get_member(guild.owner_id)
+        owner_name = owner.display_name if owner else str(guild.owner_id)
+        created = guild.created_at.strftime("%Y-%m-%d")
+        if guild.icon:
+            icon = f'<img src="{e(guild.icon.with_size(128).url)}" alt="">'
+        else:
+            icon = f'<div class="ph">{e(guild.name[:1])}</div>'
+
+        def kv(k, v):
+            return f'<div class="kv"><span>{k}</span><b>{e(str(v))}</b></div>'
+
+        info = (kv("👑 المالك", owner_name) + kv("📅 تاريخ الإنشاء", created)
+                + kv("💬 الرومات النصية", len(guild.text_channels))
+                + kv("🔊 الرومات الصوتية", len(guild.voice_channels))
+                + kv("📁 الكاتيقوريات", len(guild.categories))
+                + kv("🚀 البوستات", f"{guild.premium_subscription_count or 0} (مستوى {guild.premium_tier})")
+                + kv("😀 الإيموجيات", len(guild.emojis))
+                + kv("🆔 آيدي السيرفر", guild.id))
+        body = (f'<div class="row"><h1>🏰 سيرفري</h1><a class="btn alt sm" href="/g/{gid}">رجوع</a></div>'
+                f'<div class="card srv">{icon}<div><b>{e(guild.name)}</b></div></div>'
+                f'<div class="grid2">'
+                f'<div class="card sc"><b>{humans}</b><span>👤 الأعضاء</span></div>'
+                f'<div class="card sc"><b>{bots}</b><span>🤖 البوتات</span></div>'
+                f'<div class="card sc"><b>{total}</b><span>👥 الإجمالي</span></div>'
+                f'<div class="card sc"><b>{len(guild.roles)}</b><span>🎭 الرتب</span></div></div>'
+                f'<div class="lbl">معلومات عامة</div><div class="card">{info}</div>')
+        return app_page(sess, "سيرفري", body)
 
     return app
