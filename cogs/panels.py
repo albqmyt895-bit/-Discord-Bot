@@ -24,7 +24,6 @@ KINDS = {
     "info": ("ℹ️", "لوحة معلومات السيرفر"),
 }
 READY = {"ticket"}
-MAX_PANELS = 30
 
 PCSS = """
 .pill{font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid #c8a45d55;color:#b8a98e;display:inline-block}
@@ -73,9 +72,10 @@ class Panels(commands.Cog):
         row = await cur.fetchone()
         return dict(row) if row else None
 
-    async def count(self, gid: int) -> int:
-        cur = await self.bot.db.conn.execute("SELECT COUNT(*) FROM panels WHERE guild_id = ?", (gid,))
-        return (await cur.fetchone())[0]
+    async def has_kind(self, gid: int, kind: str) -> bool:
+        cur = await self.bot.db.conn.execute(
+            "SELECT 1 FROM panels WHERE guild_id = ? AND kind = ? LIMIT 1", (gid, kind))
+        return await cur.fetchone() is not None
 
     # ---------- النشر ----------
     async def remove_message(self, guild: discord.Guild, p: dict):
@@ -177,16 +177,16 @@ def register_web(app, cog: Panels):
             pill = f'<span class="pill on">✅ منشورة في #{e(ch.name if ch else "محذوف")}</span>'
         else:
             pill = '<span class="pill">⚪ غير منشورة</span>'
-        note = ('<div class="muted">محتوى هذه اللوحة يتعدل من <a href="/g/%d/tickets" style="color:#e8cf9a;text-decoration:underline">إعدادات التكتات</a></div>'
-                % guild.id) if p["kind"] == "ticket" else ""
+        note = ('<div class="muted">محتوى هذه اللوحة يتعدل من <a href="/g/%d/tickets" '
+                'style="color:#e8cf9a;text-decoration:underline">إعدادات التكتات</a></div>' % guild.id
+                ) if p["kind"] == "ticket" else ""
         ready = p["kind"] in READY
         pub = (f'<select data-ch="{p["id"]}"><option value="0">— اختر الروم —</option>{channels}</select>'
                f'<button class="btn sm" data-pub="{p["id"]}" {"" if ready else "disabled"}>📤 نشر</button>')
         return (f'<div class="card pc"><div class="pch"><b>{icon} {e(p["name"])}</b>{pill}</div>'
                 f'<div class="muted">{label}</div>{note}'
                 f'<div class="acts">{pub}</div>'
-                f'<div class="acts"><button class="btn alt sm" data-copy="{p["id"]}">📄 نسخة</button>'
-                f'<button class="btn alt sm" data-del="{p["id"]}">🗑️ حذف</button></div></div>')
+                f'<div class="acts"><button class="btn alt sm" data-del="{p["id"]}">🗑️ حذف</button></div></div>')
 
     # ---------- الصفحة ----------
     @app.get("/g/{gid}/panels")
@@ -195,11 +195,14 @@ def register_web(app, cog: Panels):
         if deny:
             return deny
         rows = await cog.rows(gid)
+        used = {p["kind"] for p in rows}
         chans = "".join(f'<option value="{c.id}">#{e(c.name)}</option>' for c in guild.text_channels)
         kinds = "".join(
-            f'<option value="{k}"{"" if k in READY else " disabled"}>{v[0]} {v[1]}{"" if k in READY else " (قريباً)"}</option>'
+            f'<option value="{k}"{" disabled" if k in used or k not in READY else ""}>'
+            f'{v[0]} {v[1]}{" (عندك لوحة منها)" if k in used else ("" if k in READY else " (قريباً)")}</option>'
             for k, v in KINDS.items())
         create = ('<div class="card"><h3>➕ لوحة جديدة</h3>'
+                  '<div class="muted">لوحة واحدة من كل نوع في السيرفر. تقدر تعدّلها أو تحذفها وتسوي غيرها.</div>'
                   '<label>اسم اللوحة</label><input id="pname" maxlength="60" placeholder="مثال: تكت الدعم الفني">'
                   f'<label>نوع اللوحة</label><select id="pkind">{kinds}</select>'
                   '<br><br><button class="btn wide" id="create" type="button">إنشاء اللوحة</button></div>')
@@ -210,21 +213,19 @@ def register_web(app, cog: Panels):
               "if(b!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(b)}"
               "return fetch(u,o).then(function(r){return r.json()}).catch(function(){return {ok:false,error:'تعذر الاتصال بالسيرفر.'}})}"
               "function done(r){if(r.ok){if(r.message)alert(r.message);location.reload()}else alert(r.error||'صار خطأ')}"
-              "document.getElementById('create').onclick=function(){var n=document.getElementById('pname').value.trim(),"
+              "var c=document.getElementById('create');if(c)c.onclick=function(){var n=document.getElementById('pname').value.trim(),"
               "k=document.getElementById('pkind').value;if(!n){alert('اكتب اسم اللوحة');return}"
               "api('POST','/api/'+S.gid+'/panels/create',{name:n,kind:k}).then(done)};"
               "document.querySelectorAll('[data-pub]').forEach(function(b){b.onclick=function(){"
               "var id=b.getAttribute('data-pub'),c=document.querySelector('[data-ch=\"'+id+'\"]').value;"
               "if(!c||c==='0'){alert('اختر الروم أول');return}b.disabled=true;"
               "api('POST','/api/'+S.gid+'/panels/'+id+'/publish',{channel_id:c}).then(function(r){b.disabled=false;done(r)})}});"
-              "document.querySelectorAll('[data-copy]').forEach(function(b){b.onclick=function(){"
-              "api('POST','/api/'+S.gid+'/panels/'+b.getAttribute('data-copy')+'/copy',{}).then(done)}});"
               "document.querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){"
               "if(!confirm('تحذف اللوحة؟ إذا كانت منشورة بتنحذف رسالتها من الروم.'))return;"
               "api('POST','/api/'+S.gid+'/panels/'+b.getAttribute('data-del')+'/delete',{}).then(done)}});"
               "})();</script>")
         body = (f'<div class="row"><h1>🧩 اللوحات</h1><a class="btn alt sm" href="/g/{gid}">رجوع</a></div>'
-                f'<p class="muted">{e(guild.name)} • OITSHR • {len(rows)} / {MAX_PANELS}</p>'
+                f'<p class="muted">{e(guild.name)} • OITSHR • {len(rows)} / {len(KINDS)}</p>'
                 f'<style>{PCSS}</style>{create}{cards}{js}')
         return D.app_page(sess, "OITSHR | اللوحات", body)
 
@@ -243,8 +244,8 @@ def register_web(app, cog: Panels):
             return jerr("نوع اللوحة غير معروف.")
         if kind not in READY:
             return jerr("هذا النوع ما انفتح بعد.")
-        if await cog.count(gid) >= MAX_PANELS:
-            return jerr(f"وصلت الحد الأقصى ({MAX_PANELS} لوحة).")
+        if await cog.has_kind(gid, kind):
+            return jerr("عندك لوحة من هالنوع بالفعل. احذفها وسوّ غيرها.")
         await bot.db.conn.execute(
             "INSERT INTO panels (guild_id, kind, name, created_ts) VALUES (?, ?, ?, ?)",
             (gid, kind, name, time.time()))
@@ -264,22 +265,6 @@ def register_web(app, cog: Panels):
         if err:
             return jerr(err)
         return JSONResponse({"ok": True, "message": "✅ تم نشر اللوحة"})
-
-    @app.post("/api/{gid}/panels/{pid}/copy")
-    async def p_copy(request: Request, gid: int, pid: int):
-        sess, guild, deny = await jguard(request, gid)
-        if deny:
-            return deny
-        p = await cog.get(gid, pid)
-        if not p:
-            return jerr("اللوحة مو موجودة.", 404)
-        if await cog.count(gid) >= MAX_PANELS:
-            return jerr(f"وصلت الحد الأقصى ({MAX_PANELS} لوحة).")
-        await bot.db.conn.execute(
-            "INSERT INTO panels (guild_id, kind, name, data, created_ts) VALUES (?, ?, ?, ?, ?)",
-            (gid, p["kind"], (p["name"] + " (نسخة)")[:60], p["data"], time.time()))
-        await bot.db.conn.commit()
-        return JSONResponse({"ok": True, "message": "✅ تم نسخ اللوحة"})
 
     @app.post("/api/{gid}/panels/{pid}/delete")
     async def p_delete(request: Request, gid: int, pid: int):
