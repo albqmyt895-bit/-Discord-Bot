@@ -126,6 +126,57 @@ def remember(request: Request, sess: dict):
         sess_save(sid, sess)
 
 
+# ====================== سجل الأقسام (أي كوج يقدر يضيف قسم) ======================
+CATS = {
+    "main": ("🏛️", "أقسام أساسية"),
+    "normal": ("🧩", "أقسام عادية"),
+    "sub": ("✨", "أقسام فرعية"),
+}
+# "menu" = يظهر في القائمة بدل صفحة الأقسام
+DEFAULT_CAT = {"tickets": "main", "protection": "main", "backups": "menu"}
+SECTIONS: list = []
+
+
+def register_section(key, order, icon, title, desc, href, cat=None):
+    SECTIONS[:] = [s for s in SECTIONS if s["key"] != key]
+    SECTIONS.append({"key": key, "order": order, "icon": icon, "title": title, "desc": desc,
+                     "href": href, "cat": cat or DEFAULT_CAT.get(key, "main")})
+    SECTIONS.sort(key=lambda s: s["order"])
+
+
+register_section("tickets", 1, "🎫", "التكتات", "لوحة تذاكر الدعم: أزرار واستبيان ونسخ للمحادثات", "/g/{gid}/tickets")
+
+
+def in_cat(cat: str) -> list:
+    return [s for s in SECTIONS if s["cat"] == cat]
+
+
+def home_boxes(gid: int) -> str:
+    out = ""
+    for key, (icon, title) in CATS.items():
+        names = " • ".join(s["title"] for s in in_cat(key))
+        out += (f'<div class="card sec"><div class="ic">{icon}</div><h3>{title}</h3>'
+                f'<p>{e(names)}</p><a class="btn sm" href="/g/{gid}/c/{key}">دخول</a></div>')
+    return out
+
+
+def category_cards(gid: int, cat: str) -> str:
+    out = "".join(
+        f'<div class="card sec"><div class="ic">{s["icon"]}</div><h3>{e(s["title"])}</h3>'
+        f'<p>{e(s["desc"])}</p><a class="btn sm" href="{s["href"].format(gid=gid)}">تعديل</a></div>'
+        for s in in_cat(cat))
+    return out or '<div class="card empty" style="grid-column:1/-1">📭 فاضي للحين</div>'
+
+
+def menu_items(sess: dict) -> str:
+    gid = sess.get("gid")
+    out = '<a href="/server"><span>🏰 سيرفري</span></a>'
+    if gid:
+        out += "".join(f'<a href="{s["href"].format(gid=gid)}"><span>{s["icon"]} {e(s["title"])}</span></a>'
+                       for s in in_cat("menu"))
+    return out
+
+
 # ====================== الصفحة الأولى ======================
 LANDING = r'''<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -306,7 +357,7 @@ def app_page(sess: dict, title: str, body: str, status: int = 200) -> HTMLRespon
     top = (f'<header class="top"><button class="hb" id="hb" aria-label="القائمة"><i></i><i></i><i></i></button>'
            f'<div class="chip"><img src="{e(sess["avatar"])}" alt=""><span>{e(sess["user"])}</span></div></header>'
            f'<nav class="menu" id="menu"><h3>القائمة</h3>'
-           f'<a href="/server"><span>🏰 سيرفري</span></a>'
+           f'{menu_items(sess)}'
            f'<button type="button" id="lo"><span>🚪 تسجيل الخروج</span></button>'
            f'<form method="post" action="/logout" id="lof" style="display:none">'
            f'<input type="hidden" name="csrf" value="{e(sess["csrf"])}">'
@@ -465,7 +516,7 @@ async def read_json(request: Request) -> dict | None:
 
 # ====================== قالب صفحة التكت (7 أقسام) ======================
 EDITOR = r"""
-<div class="row"><h1>🎫 __GNAME__</h1><a class="btn alt sm" href="/g/__GID__">رجوع</a></div>
+<div class="row"><h1>🎫 __GNAME__</h1><a class="btn alt sm" href="/g/__GID__/c/main">رجوع</a></div>
 <div class="steps" id="steps"></div>
 <div id="msg"></div>
 
@@ -904,19 +955,30 @@ def create_app(bot) -> FastAPI:
                         '<div class="row"><h1>🌐 سيرفراتك</h1></div>'
                         f'<p class="muted">اختر السيرفر اللي تبي تديره</p>{rows}')
 
-    # ---------- صفحة السيرفر: الأقسام ----------
+    # ---------- صفحة السيرفر: ثلاث مربعات ----------
     @app.get("/g/{gid}")
     async def guild_page(request: Request, gid: int):
         sess, guild, deny = guard(request, gid)
         if deny:
             return deny
-        secs = (f'<div class="card sec"><div class="ic">🎫</div><h3>التكتات</h3>'
-                f'<p>لوحة تذاكر الدعم: أزرار واستبيان ونسخ للمحادثات</p>'
-                f'<a class="btn sm" href="/g/{gid}/tickets">تعديل</a></div>')
         return app_page(sess, guild.name,
                         f'<div class="row"><h1>{e(guild.name)}</h1>'
                         '<a class="btn alt sm" href="/servers">رجوع</a></div>'
-                        f'<div class="sh">الأقسام</div><div class="secs">{secs}</div>')
+                        f'<div class="sh">الأقسام</div><div class="secs">{home_boxes(gid)}</div>')
+
+    # ---------- صفحة التصنيف (أساسية / عادية / فرعية) ----------
+    @app.get("/g/{gid}/c/{cat}")
+    async def category_page(request: Request, gid: int, cat: str):
+        if cat not in CATS:
+            return RedirectResponse(f"/g/{gid}")
+        sess, guild, deny = guard(request, gid)
+        if deny:
+            return deny
+        icon, title = CATS[cat]
+        return app_page(sess, title,
+                        f'<div class="row"><h1>{icon} {title}</h1>'
+                        f'<a class="btn alt sm" href="/g/{gid}">رجوع</a></div>'
+                        f'<div class="secs">{category_cards(gid, cat)}</div>')
 
     # ---------- قسم التكتات ----------
     @app.get("/g/{gid}/tickets")
