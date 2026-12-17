@@ -8,7 +8,7 @@ from discord.ext import commands
 log = logging.getLogger("bot")
 
 SQL = """
-CREATE TABLE IF NOT EXISTS panels (
+CREATE TABLE IF NOT EXISTS panels_v2 (
     id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, kind TEXT NOT NULL,
     name TEXT NOT NULL, channel_id INTEGER DEFAULT 0, message_id INTEGER DEFAULT 0,
     sent_ts REAL DEFAULT 0, created_ts REAL NOT NULL, data TEXT NOT NULL DEFAULT '{}',
@@ -73,7 +73,7 @@ class Panels(commands.Cog):
     # ---------- قاعدة البيانات ----------
     async def get(self, gid: int, kind: str):
         cur = await self.bot.db.conn.execute(
-            "SELECT * FROM panels WHERE guild_id = ? AND kind = ?", (gid, kind))
+            "SELECT * FROM panels_v2 WHERE guild_id = ? AND kind = ?", (gid, kind))
         row = await cur.fetchone()
         return dict(row) if row else None
 
@@ -81,7 +81,7 @@ class Panels(commands.Cog):
         p = await self.get(gid, kind)
         if p is None:
             await self.bot.db.conn.execute(
-                "INSERT OR IGNORE INTO panels (guild_id, kind, name, created_ts) VALUES (?, ?, ?, ?)",
+                "INSERT INTO panels_v2 (guild_id, kind, name, created_ts) VALUES (?, ?, ?, ?)",
                 (gid, kind, KINDS[kind][1], time.time()))
             await self.bot.db.conn.commit()
             p = await self.get(gid, kind)
@@ -131,7 +131,7 @@ class Panels(commands.Cog):
         except discord.HTTPException:
             return "فشل النشر، تأكد من الإيموجي والصورة وصلاحيات البوت."
         await self.bot.db.conn.execute(
-            "UPDATE panels SET channel_id = ?, message_id = ?, sent_ts = ? WHERE id = ?",
+            "UPDATE panels_v2 SET channel_id = ?, message_id = ?, sent_ts = ? WHERE id = ?",
             (channel.id, msg.id, time.time(), p["id"]))
         await self.bot.db.conn.commit()
         return None
@@ -140,7 +140,7 @@ class Panels(commands.Cog):
         p = await self.get(guild.id, kind)
         if p:
             await self.remove_message(guild, p)
-            await self.bot.db.conn.execute("DELETE FROM panels WHERE id = ?", (p["id"],))
+            await self.bot.db.conn.execute("DELETE FROM panels_v2 WHERE id = ?", (p["id"],))
             await self.bot.db.conn.commit()
 
     # ---------- الصلاحيات ----------
@@ -226,8 +226,7 @@ def register_web(app, cog: Panels):
         back = f'<a class="btn alt sm" href="/g/{gid}/panels">رجوع</a>'
         head = f'<div class="row"><h1>{icon} {title}</h1>{back}</div>'
         if kind not in READY:
-            body = (head + '<div class="card empty">🔜 قريباً إن شاء الله</div>')
-            return D.app_page(sess, title, body)
+            return D.app_page(sess, title, head + '<div class="card empty">🔜 قريباً إن شاء الله</div>')
 
         chans = "".join(f'<option value="{c.id}">#{e(c.name)}</option>' for c in guild.text_channels)
         body = (head
